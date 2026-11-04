@@ -1,10 +1,28 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule, ObserveInstrument } from './app.module';
+import { ValidationPipe } from '@nestjs/common';
+import * as dns from 'node:dns';
+
+import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
-  });
+  // Temporary DNS workaround for MongoDB Atlas
+  dns.setServers(['8.8.8.8']);
+
+  const app = await NestFactory.create(AppModule);
+
+  // All endpoints will begin with /api
+  app.setGlobalPrefix('api');
+
+  // Validate incoming requests
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+
   await app.listen(process.env.PORT ?? 3000);
 }
+
 bootstrap();
