@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
@@ -19,17 +19,28 @@ import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { ReferenceDataModule } from './reference-data/reference-data.module';
 import { CommonModule } from './common/common.module';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
-
 @Module({
   imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRoot({
-      appKey: 'YOUR_APP_KEY',
-      appSecret: 'YOUR_APP_SECRET',
-      serviceId: 'backend',
+    ConfigModule.forRoot({
+      isGlobal: true,
     }),
+
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const uri = configService.get<string>('MONGODB_URI');
+
+        if (!uri) {
+          throw new Error('MONGODB_URI is missing from .env');
+        }
+
+        return {
+          uri,
+          serverSelectionTimeoutMS: 10000,
+        };
+      },
+    }),
+
     AuthModule,
     UsersModule,
     AdminModule,
@@ -47,7 +58,5 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ReferenceDataModule,
     CommonModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
