@@ -1,6 +1,62 @@
 
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+import {
+  HydratedDocument,
+  Schema as MongooseSchema,
+  Types,
+} from 'mongoose';
+
+// ==========================================
+// 1. ACTIVITY SCHEMA
+// ==========================================
+
+@Schema({ _id: true })
+export class ItineraryActivity {
+  _id?: Types.ObjectId;
+
+  @Prop({ required: true, trim: true })
+  title: string;
+
+  @Prop({ trim: true })
+  description?: string;
+
+  @Prop({ trim: true })
+  startTime?: string;
+}
+
+export const ItineraryActivitySchema =
+  SchemaFactory.createForClass(ItineraryActivity);
+
+// ==========================================
+// 2. ITINERARY DAY SCHEMA
+// ==========================================
+
+@Schema({ _id: true })
+export class ItineraryDay {
+  _id?: Types.ObjectId;
+
+  @Prop({ required: true, min: 1 })
+  dayNumber: number;
+
+  @Prop({ required: true, trim: true })
+  city: string;
+
+  @Prop({ type: Date, required: true })
+  date: Date;
+
+  @Prop({
+    type: [ItineraryActivitySchema],
+    default: [],
+  })
+  activities: ItineraryActivity[];
+}
+
+export const ItineraryDaySchema =
+  SchemaFactory.createForClass(ItineraryDay);
+
+// ==========================================
+// 3. MAIN ITINERARY SCHEMA
+// ==========================================
 
 export type ItineraryDocument = HydratedDocument<Itinerary>;
 
@@ -12,7 +68,7 @@ export class Itinerary {
     required: true,
     index: true,
   })
-  ownerId: MongooseSchema.Types.ObjectId;
+  ownerId: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
   title: string;
@@ -25,6 +81,13 @@ export class Itinerary {
 
   @Prop({ type: Boolean, default: false })
   isPublic: boolean;
+
+  @Prop({
+    type: [ItineraryDaySchema],
+    default: [],
+  })
+  days: ItineraryDay[];
 }
 
-export const ItinerarySchema = SchemaFactory.createForClass(Itinerary);
+export const ItinerarySchema =
+  SchemaFactory.createForClass(Itinerary);
