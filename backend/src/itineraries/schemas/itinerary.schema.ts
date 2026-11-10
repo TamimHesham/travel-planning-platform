@@ -10,6 +10,29 @@ import {
 // 1. ACTIVITY SCHEMA
 // ==========================================
 
+
+ // ==========================================
+ // 1. ACTIVITY IMAGE SCHEMA
+ // ==========================================
+
+@Schema({ _id: true })
+export class ActivityImage {
+  _id?: Types.ObjectId;
+
+  @Prop({ required: true, trim: true })
+  url: string;
+
+  @Prop({ trim: true })
+  caption?: string;
+}
+
+export const ActivityImageSchema =
+  SchemaFactory.createForClass(ActivityImage);
+
+// ==========================================
+// 2. ACTIVITY SCHEMA
+// ==========================================
+
 @Schema({ _id: true })
 export class ItineraryActivity {
   _id?: Types.ObjectId;
@@ -22,10 +45,17 @@ export class ItineraryActivity {
 
   @Prop({ trim: true })
   startTime?: string;
+
+  @Prop({
+    type: [ActivityImageSchema],
+    default: [],
+  })
+  images: ActivityImage[];
 }
 
 export const ItineraryActivitySchema =
   SchemaFactory.createForClass(ItineraryActivity);
+
 
 // ==========================================
 // 2. ITINERARY DAY SCHEMA

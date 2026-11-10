@@ -11,6 +11,7 @@ import { UpdateBudgetEntryDto } from './dto/update-budget-entry.dto';
 import { ExchangeRateService } from './services/exchange-rate.service';
 import { CreateTransportCostDto } from './dto/create-transport-cost.dto';
 import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
+import { CreateActivityImageDto } from './dto/create-activity-image.dto';
 import{
       Injectable,
       NotFoundException,
@@ -328,10 +329,11 @@ export class ItinerariesService {
     }
 
     day.activities.push({
-      title: createActivityDto.title,
-      description: createActivityDto.description,
-      startTime: createActivityDto.startTime,
-    });
+  title: createActivityDto.title,
+  description: createActivityDto.description,
+  startTime: createActivityDto.startTime,
+  images: [],
+});
 
     return itinerary.save();
   }
@@ -933,6 +935,112 @@ export class ItinerariesService {
 
     return clonedItinerary.save();
   }
+
+
+  // ==========================================
+  // ADD ACTIVITY IMAGE
+  // ==========================================
+
+  async addActivityImage(
+    itineraryId: string,
+    dayId: string,
+    activityId: string,
+    ownerId: string,
+    dto: CreateActivityImageDto,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (
+      !Types.ObjectId.isValid(dayId) ||
+      !Types.ObjectId.isValid(activityId)
+    ) {
+      throw new BadRequestException('Invalid day or activity ID');
+    }
+
+    const day = itinerary.days.find(
+      (item) => item._id?.toString() === dayId,
+    );
+
+    if (!day) {
+      throw new NotFoundException('Day not found');
+    }
+
+    const activity = day.activities.find(
+      (item) => item._id?.toString() === activityId,
+    );
+
+    if (!activity) {
+      throw new NotFoundException('Activity not found');
+    }
+
+    if (!activity.images) {
+      activity.images = [];
+    }
+
+    activity.images.push({
+      url: dto.url,
+      caption: dto.caption,
+    });
+
+    itinerary.markModified('days');
+    await itinerary.save();
+
+    return itinerary;
+  }
+
+  // ==========================================
+  // REMOVE ACTIVITY IMAGE
+  // ==========================================
+
+  async removeActivityImage(
+    itineraryId: string,
+    dayId: string,
+    activityId: string,
+    imageId: string,
+    ownerId: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (
+      !Types.ObjectId.isValid(dayId) ||
+      !Types.ObjectId.isValid(activityId) ||
+      !Types.ObjectId.isValid(imageId)
+    ) {
+      throw new BadRequestException('Invalid day, activity, or image ID');
+    }
+
+    const day = itinerary.days.find(
+      (item) => item._id?.toString() === dayId,
+    );
+
+    if (!day) {
+      throw new NotFoundException('Day not found');
+    }
+
+    const activity = day.activities.find(
+      (item) => item._id?.toString() === activityId,
+    );
+
+    if (!activity) {
+      throw new NotFoundException('Activity not found');
+    }
+
+    const imageIndex = (activity.images ?? []).findIndex(
+      (image) => image._id?.toString() === imageId,
+    );
+
+    if (imageIndex === -1) {
+      throw new NotFoundException('Image not found');
+    }
+
+    activity.images.splice(imageIndex, 1);
+
+    itinerary.markModified('days');
+    await itinerary.save();
+
+    return itinerary;
+  }
+
 
 
 
