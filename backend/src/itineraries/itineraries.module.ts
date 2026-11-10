@@ -4,6 +4,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 
 import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
+import { ExchangeRateService } from './services/exchange-rate.service';
+
 import {
   Itinerary,
   ItinerarySchema,
@@ -16,6 +18,10 @@ import {
     ]),
   ],
   controllers: [ItinerariesController],
-  providers: [ItinerariesService],
+  providers: [
+    ItinerariesService,
+    ExchangeRateService,
+  ],
+  exports: [ExchangeRateService],
 })
 export class ItinerariesModule {}

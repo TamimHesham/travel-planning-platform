@@ -54,7 +54,104 @@ export class ItineraryDay {
 export const ItineraryDaySchema =
   SchemaFactory.createForClass(ItineraryDay);
 
+
+  
 // ==========================================
+// 3. BUDGET ENTRY SCHEMA
+// ==========================================
+
+export enum BudgetCategory {
+  ACCOMMODATION = 'accommodation',
+  FOOD = 'food',
+  TRANSPORTATION = 'transportation',
+  ACTIVITIES = 'activities',
+  OTHER = 'other',
+}
+
+
+// ==========================================
+// 4. TRANSPORTATION COST SCHEMA
+// ==========================================
+
+export enum TransportMode {
+  FLIGHT = 'flight',
+  TRAIN = 'train',
+  BUS = 'bus',
+  CAR = 'car',
+  OTHER = 'other',
+}
+
+@Schema({ _id: true })
+export class TransportCost {
+  _id?: Types.ObjectId;
+
+  @Prop({ required: true, trim: true })
+  fromCity: string;
+
+  @Prop({ required: true, trim: true })
+  toCity: string;
+
+  @Prop({
+    type: String,
+    enum: TransportMode,
+    required: true,
+  })
+  transportMode: TransportMode;
+
+  @Prop({ type: Date, required: true })
+  date: Date;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  amount: number;
+
+  @Prop({
+    type: String,
+    required: true,
+    uppercase: true,
+    trim: true,
+  })
+  currency: string;
+
+  @Prop({ trim: true })
+  description?: string;
+}
+
+export const TransportCostSchema =
+  SchemaFactory.createForClass(TransportCost);
+
+
+@Schema({ _id: true })
+export class BudgetEntry {
+  _id?: Types.ObjectId;
+
+  @Prop({
+    type: String,
+    enum: BudgetCategory,
+    required: true,
+  })
+  category: BudgetCategory;
+
+  @Prop({ trim: true })
+  description?: string;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  amount: number;
+
+  @Prop({
+    type: String,
+    required: true,
+    uppercase: true,
+    trim: true,
+  })
+  currency: string;
+}
+
+export const BudgetEntrySchema =
+  SchemaFactory.createForClass(BudgetEntry);
+
+
+
+  // ==========================================
 // 3. MAIN ITINERARY SCHEMA
 // ==========================================
 
@@ -87,6 +184,20 @@ export class Itinerary {
     default: [],
   })
   days: ItineraryDay[];
+
+  @Prop({
+  type: [BudgetEntrySchema],
+  default: [],
+})
+budgetEntries: BudgetEntry[];
+
+@Prop({
+  type: [TransportCostSchema],
+  default: [],
+})
+transportCosts: TransportCost[];
+
+  
 }
 
 export const ItinerarySchema =

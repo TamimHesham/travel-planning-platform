@@ -5,6 +5,12 @@ import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { UpdateItineraryDayDto } from './dto/update-itinerary-day.dto';
 import { ReorderItineraryDaysDto } from './dto/reorder-itinerary-days.dto';
 import { CreateActivityDto } from './dto/create-activity.dto';
+import { UpdateActivityDto } from './dto/update-activity.dto';
+import { CreateBudgetEntryDto } from './dto/create-budget-entry.dto';
+import { UpdateBudgetEntryDto } from './dto/update-budget-entry.dto';
+import { ExchangeRateService } from './services/exchange-rate.service';
+import { CreateTransportCostDto } from './dto/create-transport-cost.dto';
+import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
 import{
       Injectable,
       NotFoundException,
@@ -22,6 +28,9 @@ export class ItinerariesService {
   constructor(
     @InjectModel(Itinerary.name)
     private readonly itineraryModel: Model<ItineraryDocument>,
+
+
+    private readonly exchangeRateService: ExchangeRateService,
   ) {}
 
   // ITN-01: Create a new itinerary
@@ -328,6 +337,602 @@ export class ItinerariesService {
   }
 
 
+
+  
+  // ITN-10: Update an activity
+  async updateActivity(
+    itineraryId: string,
+    dayId: string,
+    activityId: string,
+    ownerId: string,
+    updateActivityDto: UpdateActivityDto,
+  ) {
+    // Find itinerary and verify ownership
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(dayId)) {
+      throw new BadRequestException('Invalid day ID');
+    }
+
+    if (!Types.ObjectId.isValid(activityId)) {
+      throw new BadRequestException('Invalid activity ID');
+    }
+
+    // Find the correct day
+    const day = itinerary.days.find(
+      (d) => d._id?.toString() === dayId,
+    );
+
+    if (!day) {
+      throw new NotFoundException('Day not found');
+    }
+
+    // Find the activity
+    const activity = day.activities.find(
+      (a) => a._id?.toString() === activityId,
+    );
+
+    if (!activity) {
+      throw new NotFoundException('Activity not found');
+    }
+
+    // Update only the provided fields
+    if (updateActivityDto.title !== undefined) {
+      activity.title = updateActivityDto.title;
+    }
+
+    if (updateActivityDto.description !== undefined) {
+      activity.description = updateActivityDto.description;
+    }
+
+    if (updateActivityDto.startTime !== undefined) {
+      activity.startTime = updateActivityDto.startTime;
+    }
+
+    return itinerary.save();
+  }
+
+
+  // ITN-10: Delete an activity
+  async removeActivity(
+    itineraryId: string,
+    dayId: string,
+    activityId: string,
+    ownerId: string,
+  ) {
+    // Find itinerary and verify ownership
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(dayId)) {
+      throw new BadRequestException('Invalid day ID');
+    }
+
+    if (!Types.ObjectId.isValid(activityId)) {
+      throw new BadRequestException('Invalid activity ID');
+    }
+
+    // Find the correct day
+    const day = itinerary.days.find(
+      (d) => d._id?.toString() === dayId,
+    );
+
+    if (!day) {
+      throw new NotFoundException('Day not found');
+    }
+
+    // Find the activity
+    const activityIndex = day.activities.findIndex(
+      (a) => a._id?.toString() === activityId,
+    );
+
+    if (activityIndex === -1) {
+      throw new NotFoundException('Activity not found');
+    }
+
+    // Remove the activity
+    day.activities.splice(activityIndex, 1);
+
+    // Save changes
+    await itinerary.save();
+
+    return {
+      message: 'Activity deleted successfully',
+    };
+  }
+
+
+
+  // ITN-12: Add a budget entry
+  async addBudgetEntry(
+    itineraryId: string,
+    ownerId: string,
+    createBudgetEntryDto: CreateBudgetEntryDto,
+  ) {
+    // Find itinerary and verify ownership
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    // Add the expense
+    itinerary.budgetEntries.push({
+      category: createBudgetEntryDto.category,
+      description: createBudgetEntryDto.description,
+      amount: createBudgetEntryDto.amount,
+      currency: createBudgetEntryDto.currency,
+    });
+
+    // Save changes
+    return itinerary.save();
+  }
+
+
+  
+  // ITN-12: Update a budget entry
+  async updateBudgetEntry(
+    itineraryId: string,
+    entryId: string,
+    ownerId: string,
+    updateBudgetEntryDto: UpdateBudgetEntryDto,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(entryId)) {
+      throw new BadRequestException('Invalid budget entry ID');
+    }
+
+    // Find the budget entry
+    const entry = itinerary.budgetEntries.find(
+      (e) => e._id?.toString() === entryId,
+    );
+
+    if (!entry) {
+      throw new NotFoundException('Budget entry not found');
+    }
+
+    // Update only the provided fields
+    if (updateBudgetEntryDto.category !== undefined) {
+      entry.category = updateBudgetEntryDto.category;
+    }
+
+    if (updateBudgetEntryDto.description !== undefined) {
+      entry.description = updateBudgetEntryDto.description;
+    }
+
+    if (updateBudgetEntryDto.amount !== undefined) {
+      entry.amount = updateBudgetEntryDto.amount;
+    }
+
+    if (updateBudgetEntryDto.currency !== undefined) {
+      entry.currency = updateBudgetEntryDto.currency;
+    }
+
+    return itinerary.save();
+  }
+
+
+
+  
+  // ITN-12: Delete a budget entry
+  async removeBudgetEntry(
+    itineraryId: string,
+    entryId: string,
+    ownerId: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(entryId)) {
+      throw new BadRequestException('Invalid budget entry ID');
+    }
+
+    const entryIndex = itinerary.budgetEntries.findIndex(
+      (e) => e._id?.toString() === entryId,
+    );
+
+    if (entryIndex === -1) {
+      throw new NotFoundException('Budget entry not found');
+    }
+
+    // Remove the expense
+    itinerary.budgetEntries.splice(entryIndex, 1);
+
+    await itinerary.save();
+
+    return {
+      message: 'Budget entry deleted successfully',
+    };
+  }
+
+
+
+  
+  
+  // ITN-12: Calculate itinerary budget summary with currency conversion
+  
+  // ITN-12: Calculate complete itinerary budget summary
+  async getBudgetSummary(
+    itineraryId: string,
+    ownerId: string,
+    targetCurrency: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    const target = targetCurrency.trim().toUpperCase();
+
+    if (!/^[A-Z]{3}$/.test(target)) {
+      throw new BadRequestException('Invalid target currency');
+    }
+
+    // Original totals grouped by currency
+    const totalsByCurrency: Record<string, number> = {};
+
+    // Category totals grouped by currency
+    const categoryTotalsByCurrency: Record<
+      string,
+      Record<string, number>
+    > = {};
+
+    // Helper to add an expense to the totals
+    const addExpense = (
+      category: string,
+      amount: number,
+      currency: string,
+    ) => {
+      const normalizedCurrency = currency.toUpperCase();
+
+      totalsByCurrency[normalizedCurrency] ??= 0;
+      categoryTotalsByCurrency[normalizedCurrency] ??= {};
+      categoryTotalsByCurrency[normalizedCurrency][category] ??= 0;
+
+      totalsByCurrency[normalizedCurrency] += amount;
+
+      categoryTotalsByCurrency[normalizedCurrency][category] += amount;
+    };
+
+    // 1. Include ordinary budget entries
+    for (const entry of itinerary.budgetEntries) {
+      addExpense(
+        entry.category,
+        entry.amount,
+        entry.currency,
+      );
+    }
+
+    // 2. Include intercity transportation costs
+    for (const transport of itinerary.transportCosts) {
+      addExpense(
+        'transportation',
+        transport.amount,
+        transport.currency,
+      );
+    }
+
+    // 3. Convert totals into the requested currency
+    let convertedTotal = 0;
+
+    const exchangeRates: Record<
+      string,
+      { rate: number; date?: string }
+    > = {};
+
+    const convertedCategoryTotals: Record<string, number> = {};
+
+    for (const [sourceCurrency, total] of Object.entries(
+      totalsByCurrency,
+    )) {
+      let rate = 1;
+      let rateDate: string | undefined;
+
+      if (sourceCurrency !== target) {
+        const exchangeData =
+          await this.exchangeRateService.getLatestRates(
+            sourceCurrency,
+          );
+
+        rate = exchangeData.rates[target];
+
+        if (
+          typeof rate !== 'number' ||
+          !Number.isFinite(rate) ||
+          rate <= 0
+        ) {
+          throw new BadRequestException(
+            `Exchange rate unavailable for ${sourceCurrency} to ${target}`,
+          );
+        }
+
+        rateDate = exchangeData.date;
+      }
+
+      exchangeRates[sourceCurrency] = {
+        rate,
+        date: rateDate,
+      };
+
+      convertedTotal += total * rate;
+
+      // Convert category totals
+      for (const [category, amount] of Object.entries(
+        categoryTotalsByCurrency[sourceCurrency],
+      )) {
+        convertedCategoryTotals[category] ??= 0;
+
+        convertedCategoryTotals[category] += amount * rate;
+      }
+    }
+
+    return {
+      itineraryId: itinerary._id.toString(),
+
+      // Record counts
+      budgetEntryCount: itinerary.budgetEntries.length,
+      transportCostCount: itinerary.transportCosts.length,
+      totalItems:
+        itinerary.budgetEntries.length +
+        itinerary.transportCosts.length,
+
+      // Original amounts
+      totalsByCurrency,
+      categoryTotalsByCurrency,
+
+      // Converted amounts
+      targetCurrency: target,
+      convertedTotal: Number(convertedTotal.toFixed(2)),
+
+      convertedCategoryTotals: Object.fromEntries(
+        Object.entries(convertedCategoryTotals).map(
+          ([category, amount]) => [
+            category,
+            Number(amount.toFixed(2)),
+          ],
+        ),
+      ),
+
+      // Exchange rates used
+      exchangeRates,
+    };
+  }
+
+
+
+  
+  // ITN: Add intercity transportation cost
+  async addTransportCost(
+    itineraryId: string,
+    ownerId: string,
+    createTransportCostDto: CreateTransportCostDto,
+  ) {
+    // Find itinerary and verify ownership
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    // Prevent transportation within the same city
+    if (
+      createTransportCostDto.fromCity.trim().toLowerCase() ===
+      createTransportCostDto.toCity.trim().toLowerCase()
+    ) {
+      throw new BadRequestException(
+        'Departure and destination cities must be different',
+      );
+    }
+
+    // Add transportation cost
+    itinerary.transportCosts.push({
+      fromCity: createTransportCostDto.fromCity,
+      toCity: createTransportCostDto.toCity,
+      transportMode: createTransportCostDto.transportMode,
+      date: new Date(createTransportCostDto.date),
+      amount: createTransportCostDto.amount,
+      currency: createTransportCostDto.currency.toUpperCase(),
+      description: createTransportCostDto.description,
+    });
+
+    // Save changes
+    return itinerary.save();
+  }
+
+
+
+
+  // Update an intercity transportation cost
+  async updateTransportCost(
+    itineraryId: string,
+    transportCostId: string,
+    ownerId: string,
+    updateDto: UpdateTransportCostDto,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(transportCostId)) {
+      throw new BadRequestException('Invalid transportation cost ID');
+    }
+
+    const transportCost = itinerary.transportCosts.find(
+      (cost) => cost._id?.toString() === transportCostId,
+    );
+
+    if (!transportCost) {
+      throw new NotFoundException('Transportation cost not found');
+    }
+
+    // Determine the final departure and destination cities
+    const fromCity = (
+      updateDto.fromCity ?? transportCost.fromCity
+    ).trim();
+
+    const toCity = (
+      updateDto.toCity ?? transportCost.toCity
+    ).trim();
+
+    if (fromCity.toLowerCase() === toCity.toLowerCase()) {
+      throw new BadRequestException(
+        'Departure and destination cities must be different',
+      );
+    }
+
+    // Update only provided fields
+    if (updateDto.fromCity !== undefined) {
+      transportCost.fromCity = fromCity;
+    }
+
+    if (updateDto.toCity !== undefined) {
+      transportCost.toCity = toCity;
+    }
+
+    if (updateDto.transportMode !== undefined) {
+      transportCost.transportMode = updateDto.transportMode;
+    }
+
+    if (updateDto.date !== undefined) {
+      transportCost.date = new Date(updateDto.date);
+    }
+
+    if (updateDto.amount !== undefined) {
+      transportCost.amount = updateDto.amount;
+    }
+
+    if (updateDto.currency !== undefined) {
+      transportCost.currency = updateDto.currency.toUpperCase();
+    }
+
+    if (updateDto.description !== undefined) {
+      transportCost.description = updateDto.description;
+    }
+
+    return itinerary.save();
+  }
+
+
+
+
+
+  
+  // Delete an intercity transportation cost
+  async removeTransportCost(
+    itineraryId: string,
+    transportCostId: string,
+    ownerId: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, ownerId);
+
+    if (!Types.ObjectId.isValid(transportCostId)) {
+      throw new BadRequestException('Invalid transportation cost ID');
+    }
+
+    const index = itinerary.transportCosts.findIndex(
+      (cost) => cost._id?.toString() === transportCostId,
+    );
+
+    if (index === -1) {
+      throw new NotFoundException('Transportation cost not found');
+    }
+
+    itinerary.transportCosts.splice(index, 1);
+
+    await itinerary.save();
+
+    return {
+      message: 'Transportation cost deleted successfully',
+    };
+  }
+
+
+  
+  // ITN: Search publicly shared itineraries
+  async findPublicItineraries(country?: string) {
+    const filter: Record<string, unknown> = {
+      isPublic: true,
+    };
+
+    if (country?.trim()) {
+      filter.country = {
+        $regex: country.trim(),
+        $options: 'i',
+      };
+    }
+
+    const itineraries = await this.itineraryModel
+      .find(filter)
+      .select(
+        'title country startDate days budgetEntries transportCosts createdAt',
+      )
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return itineraries;
+  }
+
+
+
+  
+  // ITN-15: Clone a public itinerary
+  async clonePublicItinerary(
+    itineraryId: string,
+    ownerId: string,
+  ) {
+    // Validate IDs
+    if (!Types.ObjectId.isValid(itineraryId)) {
+      throw new BadRequestException('Invalid itinerary ID');
+    }
+
+    if (!Types.ObjectId.isValid(ownerId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    // Find the original itinerary, but only if public
+    const original = await this.itineraryModel.findOne({
+      _id: new Types.ObjectId(itineraryId),
+      isPublic: true,
+    }).exec();
+
+    if (!original) {
+      throw new NotFoundException(
+        'Public itinerary not found',
+      );
+    }
+
+    // Create a new independent itinerary
+    const clonedItinerary = new this.itineraryModel({
+      ownerId: new Types.ObjectId(ownerId),
+
+      title: `${original.title} (Copy)`,
+      country: original.country,
+      startDate: original.startDate,
+
+      // Cloned itineraries are private by default
+      isPublic: false,
+
+      // Copy days and activities without their original IDs
+      days: original.days.map((day) => ({
+        dayNumber: day.dayNumber,
+        city: day.city,
+        date: day.date,
+
+        activities: day.activities.map((activity) => ({
+          title: activity.title,
+          description: activity.description,
+          startTime: activity.startTime,
+        })),
+      })),
+
+      // Copy budget entries
+      budgetEntries: original.budgetEntries.map((entry) => ({
+        category: entry.category,
+        description: entry.description,
+        amount: entry.amount,
+        currency: entry.currency,
+      })),
+
+      // Copy transportation costs
+      transportCosts: original.transportCosts.map((transport) => ({
+        fromCity: transport.fromCity,
+        toCity: transport.toCity,
+        transportMode: transport.transportMode,
+        date: transport.date,
+        amount: transport.amount,
+        currency: transport.currency,
+        description: transport.description,
+      })),
+    });
+
+    return clonedItinerary.save();
+  }
 
 
 
