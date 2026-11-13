@@ -90,39 +90,49 @@ export class ItinerariesService {
 
   
   // ITN-01: Update an existing itinerary
-  async update(
-    id: string,
-    ownerId: string,
-    updateItineraryDto: UpdateItineraryDto,
-  ) {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new BadRequestException('Invalid itinerary ID');
-    }
+  // Update itinerary and recalculate day dates when startDate changes
+async update(
+  id: string,
+  ownerId: string,
+  updateItineraryDto: UpdateItineraryDto,
+) {
+  const itinerary = await this.findOne(id, ownerId);
 
-    if (!Types.ObjectId.isValid(ownerId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const updatedItinerary = await this.itineraryModel
-      .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(id),
-          ownerId: new Types.ObjectId(ownerId),
-        },
-        { $set: updateItineraryDto },
-        {
-          new: true,
-          runValidators: true,
-        },
-      )
-      .exec();
-
-    if (!updatedItinerary) {
-      throw new NotFoundException('Itinerary not found');
-    }
-
-    return updatedItinerary;
+  if (updateItineraryDto.title !== undefined) {
+    itinerary.title = updateItineraryDto.title;
   }
+
+  if (updateItineraryDto.country !== undefined) {
+    itinerary.country = updateItineraryDto.country;
+  }
+
+  if (updateItineraryDto.isPublic !== undefined) {
+    itinerary.isPublic = updateItineraryDto.isPublic;
+  }
+
+  if (updateItineraryDto.startDate !== undefined) {
+    const newStartDate = new Date(updateItineraryDto.startDate);
+
+    if (Number.isNaN(newStartDate.getTime())) {
+      throw new BadRequestException('Invalid start date');
+    }
+
+    itinerary.startDate = newStartDate;
+
+    itinerary.days.forEach((day, index) => {
+      day.dayNumber = index + 1;
+
+      const date = new Date(newStartDate);
+      date.setUTCDate(date.getUTCDate() + index);
+
+      day.date = date;
+    });
+
+    itinerary.markModified('days');
+  }
+
+  return itinerary.save();
+}
 
   
   // ITN-01: Delete an itinerary
@@ -835,6 +845,34 @@ export class ItinerariesService {
   }
 
 
+
+  // ==========================================
+  // GET PUBLIC ITINERARY BY ID
+  // ==========================================
+
+  async findPublicById(itineraryId: string) {
+    if (!Types.ObjectId.isValid(itineraryId)) {
+      throw new BadRequestException('Invalid itinerary ID');
+    }
+
+    const itinerary = await this.itineraryModel
+      .findOne({
+        _id: new Types.ObjectId(itineraryId),
+        isPublic: true,
+      })
+      .select(
+        'title country startDate days budgetEntries transportCosts createdAt',
+      )
+      .exec();
+
+    if (!itinerary) {
+      throw new NotFoundException('Public itinerary not found');
+    }
+
+    return itinerary;
+  }
+
+
   
   // ITN: Search publicly shared itineraries
   async findPublicItineraries(country?: string) {
@@ -1040,6 +1078,104 @@ export class ItinerariesService {
 
     return itinerary;
   }
+
+
+
+  // Find an activity belonging to the logged-in user
+  async findOwnedActivityContext(
+    activityId: string,
+    ownerId: string,
+  ) {
+    if (
+      !Types.ObjectId.isValid(activityId) ||
+      !Types.ObjectId.isValid(ownerId)
+    ) {
+      throw new BadRequestException(
+        'Invalid activity or user ID',
+      );
+    }
+
+    const itinerary = await this.itineraryModel.findOne({
+      ownerId: new Types.ObjectId(ownerId),
+      'days.activities._id': new Types.ObjectId(activityId),
+    }).exec();
+
+    if (!itinerary) {
+      throw new NotFoundException('Activity not found');
+    }
+
+    const day = itinerary.days.find((item) =>
+      item.activities.some(
+        (activity) =>
+          activity._id?.toString() === activityId,
+      ),
+    );
+
+    if (!day?._id) {
+      throw new NotFoundException('Activity day not found');
+    }
+
+    return {
+      itineraryId: itinerary._id.toString(),
+      dayId: day._id.toString(),
+    };
+  }
+
+
+
+  // Find a budget entry belonging to the authenticated user
+  async findOwnedBudgetContext(
+    entryId: string,
+    ownerId: string,
+  ) {
+    if (
+      !Types.ObjectId.isValid(entryId) ||
+      !Types.ObjectId.isValid(ownerId)
+    ) {
+      throw new BadRequestException('Invalid budget or user ID');
+    }
+
+    const itinerary = await this.itineraryModel.findOne({
+      ownerId: new Types.ObjectId(ownerId),
+      'budgetEntries._id': new Types.ObjectId(entryId),
+    }).exec();
+
+    if (!itinerary) {
+      throw new NotFoundException('Budget entry not found');
+    }
+
+    return itinerary._id.toString();
+  }
+
+  // Find a transportation cost belonging to the authenticated user
+  async findOwnedTransportContext(
+    transportCostId: string,
+    ownerId: string,
+  ) {
+    if (
+      !Types.ObjectId.isValid(transportCostId) ||
+      !Types.ObjectId.isValid(ownerId)
+    ) {
+      throw new BadRequestException(
+        'Invalid transportation cost or user ID',
+      );
+    }
+
+    const itinerary = await this.itineraryModel.findOne({
+      ownerId: new Types.ObjectId(ownerId),
+      'transportCosts._id': new Types.ObjectId(transportCostId),
+    }).exec();
+
+    if (!itinerary) {
+      throw new NotFoundException(
+        'Transportation cost not found',
+      );
+    }
+
+    return itinerary._id.toString();
+  }
+
+
 
 
 

@@ -10,6 +10,9 @@ import {
 import { ItinerariesService } from './itineraries.service';
 import { ExchangeRateService } from './services/exchange-rate.service';
 import { ItineraryAuthGuard } from './guards/itinerary-auth.guard';
+import { ActivitiesController } from './activities.controller';
+import { BudgetsController } from './budgets.controller';
+import { TransportCostsController } from './transport-costs.controller';
 
 import {
   Itinerary,
@@ -26,6 +29,9 @@ import {
   controllers: [
   PublicItinerariesController,
   ItinerariesController,
+  ActivitiesController,
+  BudgetsController,
+  TransportCostsController,
 ],
   providers: [
     ItinerariesService,

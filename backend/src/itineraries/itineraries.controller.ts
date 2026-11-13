@@ -430,4 +430,15 @@ export class ItinerariesController {
 
 
 
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Get a publicly shared itinerary by ID',
+  })
+  findPublicById(@Param('id') id: string) {
+    return this.itinerariesService.findPublicById(id);
+  }
+
+
+
+
 }
