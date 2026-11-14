@@ -8,23 +8,24 @@ import { AppModule } from './../src/app.module';
 dns.setServers(['8.8.8.8']);
 
 describe('MongoDB connection (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication | undefined;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+  beforeAll(async () => {
+    const moduleFixture: TestingModule =
+      await Test.createTestingModule({
+        imports: [AppModule],
+      }).compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
-  });
+  }, 30000);
 
   it('connects to MongoDB', () => {
-    const connection = app.get<Connection>(getConnectionToken());
+    const connection = app!.get<Connection>(getConnectionToken());
     expect(connection.readyState).toBe(1);
   });
 
-  afterEach(async () => {
-    await app.close();
+  afterAll(async () => {
+    await app?.close();
   });
 });

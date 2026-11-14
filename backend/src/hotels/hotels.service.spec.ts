@@ -372,7 +372,7 @@ describe('HotelsService', () => {
               { startDate: '2026-12-14', endDate: '2026-12-20' },
             ],
           },
-          { sub: moderatorId.toString(), role: UserRole.MODERATOR },
+          { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
         ),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(availabilityModel.findOneAndUpdate).not.toHaveBeenCalled();
@@ -397,7 +397,7 @@ describe('HotelsService', () => {
             endDate: '2026-12-16',
             reason: 'Maintenance',
           },
-          { sub: moderatorId.toString(), role: UserRole.MODERATOR },
+          { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
         ),
       ).rejects.toBeInstanceOf(ConflictException);
     });
@@ -418,7 +418,7 @@ describe('HotelsService', () => {
         hotelsService.updateHotel(
           hotelId.toString(),
           { name: 'Changed name' } as never,
-          { sub: moderatorId.toString(), role: UserRole.MODERATOR },
+          { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(save).not.toHaveBeenCalled();

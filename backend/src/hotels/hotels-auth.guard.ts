@@ -3,13 +3,11 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import { Types } from 'mongoose';
-import { UsersService } from '../users/users.service';
-import { UserRole, UserStatus } from '../users/schemas/user.schema';
+
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UserRole } from '../users/schemas/user.schema';
 
 export interface HotelJwtPayload {
   sub: string;
@@ -22,44 +20,32 @@ export type HotelAuthenticatedRequest = Request & {
 
 @Injectable()
 export class HotelsAuthGuard implements CanActivate {
-  constructor(
-    private readonly jwtService: JwtService,
-    private readonly usersService: UsersService,
-  ) {}
+  constructor(private readonly jwtAuthGuard: JwtAuthGuard) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<HotelAuthenticatedRequest>();
-    const bearerToken = request.headers.authorization
-      ?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const token = request.cookies?.access_token ?? bearerToken;
+    await this.jwtAuthGuard.canActivate(context);
 
-    if (!token) {
-      throw new UnauthorizedException('Authentication is required');
-    }
-
-    let payload: HotelJwtPayload;
-    try {
-      payload = await this.jwtService.verifyAsync<HotelJwtPayload>(token);
-    } catch {
-      throw new UnauthorizedException('Access token is invalid or expired');
-    }
+    const request = context.switchToHttp().getRequest<
+      Request & {
+        user: {
+          userId: string;
+          sub?: string;
+          role: UserRole;
+        };
+      }
+    >();
 
     if (
-      !Types.ObjectId.isValid(payload.sub) ||
-      !Object.values(UserRole).includes(payload.role)
+      request.user.role !== UserRole.ADMIN &&
+      request.user.role !== UserRole.HOTEL_MODERATOR
     ) {
-      throw new UnauthorizedException('Access token is invalid');
+      throw new ForbiddenException(
+        'An administrator or hotel moderator account is required',
+      );
     }
 
-    const user = await this.usersService.findById(payload.sub);
-    if (!user || user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenException('Account is not active');
-    }
-    if (user.role !== payload.role) {
-      throw new UnauthorizedException('Access token is invalid');
-    }
+    request.user.sub = request.user.userId;
 
-    request.user = payload;
     return true;
   }
 }

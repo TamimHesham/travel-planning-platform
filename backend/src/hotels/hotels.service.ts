@@ -58,7 +58,7 @@ export class HotelsService {
     }
 
     const moderator = await this.usersService.findById(dto.moderatorId);
-    if (!moderator || moderator.role !== UserRole.MODERATOR) {
+    if (!moderator || moderator.role !== UserRole.HOTEL_MODERATOR) {
       throw new BadRequestException(
         'moderatorId must identify an existing moderator',
       );
@@ -279,7 +279,7 @@ export class HotelsService {
   }
 
   async listAssignedHotels(actor: HotelJwtPayload) {
-    if (actor.role !== UserRole.MODERATOR && actor.role !== UserRole.ADMIN) {
+    if (actor.role !== UserRole.HOTEL_MODERATOR && actor.role !== UserRole.ADMIN) {
       throw new ForbiddenException('A moderator account is required');
     }
     const filter =
@@ -303,7 +303,7 @@ export class HotelsService {
         );
       }
       const moderator = await this.usersService.findById(dto.moderatorId);
-      if (!moderator || moderator.role !== UserRole.MODERATOR) {
+      if (!moderator || moderator.role !== UserRole.HOTEL_MODERATOR) {
         throw new BadRequestException(
           'moderatorId must identify an existing moderator',
         );
