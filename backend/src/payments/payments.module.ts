@@ -4,6 +4,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { RefundsModule } from '../refunds/refunds.module';
 import { PaymentInfrastructureModule } from './payment-infrastructure.module';
 import { PaymentsController } from './payments.controller';
+import { PaymentsWebhookController } from './payments-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { Payment, PaymentSchema } from './schemas/payment.schema';
 import {
@@ -21,7 +22,7 @@ import {
     RefundsModule,
     PaymentInfrastructureModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, PaymentsWebhookController],
   providers: [PaymentsService],
   exports: [PaymentsService, MongooseModule],
 })
