@@ -5,14 +5,9 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.ts$": [
+    "^.+\\.(t|j)s$": [
       "ts-jest",
-      {
-        "useESM": true,
-        "tsconfig": {
-          "module": "ESNext"
-        }
-      }
+      { "useESM": true, "tsconfig": "tsconfig.jest.json" }
     ]
   }
 }

@@ -16,14 +16,9 @@ const config: Config = {
   testRegex: '.*\\.spec\\.ts$',
   extensionsToTreatAsEsm: ['.ts'],
   transform: {
-    '^.+\\.ts$': [
+    '^.+\\.(t|j)s$': [
       'ts-jest',
-      {
-        useESM: true,
-        tsconfig: {
-          module: 'ESNext',
-        },
-      },
+      { useESM: true, tsconfig: 'tsconfig.jest.json' },
     ],
   },
   moduleNameMapper: pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
