@@ -87,7 +87,7 @@ export class AirlinesController {
   // Assigned moderator only: Update their airline
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   update(
     @Param('id') id: string,
     @Body() updateAirlineDto: UpdateAirlineDto,
@@ -101,7 +101,7 @@ export class AirlinesController {
   // Assigned moderator only: Upload their airline logo
   @Post(':id/logo')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   @UseInterceptors(FileInterceptor('file', airlineUploadOptions))
   uploadLogo(
     @Param('id') id: string,
@@ -121,7 +121,7 @@ export class AirlinesController {
 
   @Get(':id/cancellation-policy')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   getCancellationPolicy(
     @Param('id') airlineId: string,
     @Req() request: AuthenticatedRequest,
@@ -132,7 +132,7 @@ export class AirlinesController {
 
   @Patch(':id/cancellation-policy')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   updateCancellationPolicy(
     @Param('id') airlineId: string,
     @Body() policyDto: UpsertCancellationPolicyDto,

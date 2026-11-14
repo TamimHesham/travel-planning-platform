@@ -47,7 +47,7 @@ export class FlightsController {
 
   @Get('reports/bookings')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   getBookingReport(@Req() request: AuthenticatedRequest) {
     if (!request.user.airlineId) {
       throw new ForbiddenException(
@@ -60,7 +60,7 @@ export class FlightsController {
 
   @Get('reports/bookings.csv')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   getBookingReportCsv(
     @Req() request: AuthenticatedRequest,
   ) {
@@ -80,7 +80,7 @@ export class FlightsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   create(
     @Body() createFlightDto: CreateFlightDto,
     @Req() request: AuthenticatedRequest,
@@ -99,7 +99,7 @@ export class FlightsController {
 
   @Patch(':flightId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   update(
     @Param('flightId') flightId: string,
     @Body() updateFlightDto: UpdateFlightDto,
@@ -120,7 +120,7 @@ export class FlightsController {
 
   @Patch(':flightId/cancel')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   cancel(
     @Param('flightId') flightId: string,
     @Req() request: AuthenticatedRequest,
@@ -139,7 +139,7 @@ export class FlightsController {
 
   @Get(':flightId/cabins')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   findCabins(
     @Param('flightId') flightId: string,
     @Req() request: AuthenticatedRequest,
@@ -158,7 +158,7 @@ export class FlightsController {
 
   @Post(':flightId/cabins')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   addCabin(
     @Param('flightId') flightId: string,
     @Body() createCabinDto: CreateCabinInventoryDto,
@@ -179,7 +179,7 @@ export class FlightsController {
 
   @Patch(':flightId/cabins/:category')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   updateCabin(
     @Param('flightId') flightId: string,
     @Param('category') category: string,
@@ -202,7 +202,7 @@ export class FlightsController {
 
   @Delete(':flightId/cabins/:category')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MODERATOR)
+  @Roles(UserRole.AIRLINE_MODERATOR)
   removeCabin(
     @Param('flightId') flightId: string,
     @Param('category') category: string,
