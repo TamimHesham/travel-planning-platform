@@ -1,14 +1,15 @@
-import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
+import { Module, forwardRef } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-
+import { JwtModule } from '@nestjs/jwt';
+import { RolesGuard } from './guards/roles.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
-    UsersModule,
+    forwardRef(() => UsersModule),
 
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -29,7 +30,10 @@ import { UsersModule } from '../users/users.module';
       },
     }),
   ],
+
   controllers: [AuthController],
-  providers: [AuthService],
+
+  providers: [AuthService, JwtAuthGuard, RolesGuard],
+exports: [JwtAuthGuard, RolesGuard, JwtModule],
 })
 export class AuthModule {}
