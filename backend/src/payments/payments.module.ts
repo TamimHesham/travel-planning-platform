@@ -7,6 +7,7 @@ import {
   PolicyAcceptance,
   PolicyAcceptanceSchema,
 } from './schemas/policy-acceptance.schema';
+import { stripeProvider } from './stripe.provider';
 
 @Module({
   imports: [
@@ -16,7 +17,7 @@ import {
     ]),
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService],
-  exports: [PaymentsService, MongooseModule],
+  providers: [PaymentsService, stripeProvider],
+  exports: [PaymentsService, stripeProvider, MongooseModule],
 })
 export class PaymentsModule {}
