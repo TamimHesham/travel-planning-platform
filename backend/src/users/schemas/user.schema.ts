@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -120,6 +120,13 @@ export class User {
     select: false,
   })
   lastActivityAt?: Date;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Airline',
+    default: null,
+  })
+  airlineId: Types.ObjectId | null;
 
   createdAt?: Date;
   updatedAt?: Date;

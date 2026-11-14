@@ -55,3 +55,4 @@ export class RolesGuard implements CanActivate {
     return true;
   }
 }
+export { ROLES_KEY } from '../decorators/roles.decorator';

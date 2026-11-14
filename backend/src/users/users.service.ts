@@ -1,3 +1,4 @@
+import { Airline } from '../airlines/schemas/airline.schema';
 import {
 
     NotFoundException,
@@ -49,6 +50,9 @@ export class UsersService {
     @InjectModel(User.name)
 
     private readonly userModel: Model<User>,
+
+    @InjectModel(Airline.name)
+    private readonly airlineModel: Model<Airline>,
 
   ) {}
 
@@ -1397,4 +1401,70 @@ async updateLastActivity(userId: string): Promise<boolean> {
 
 }
 
+
+  async assignModeratorToAirline(
+    userId: string,
+    airlineId: string,
+  ) {
+    if (
+      !Types.ObjectId.isValid(userId) ||
+      !Types.ObjectId.isValid(airlineId)
+    ) {
+      throw new BadRequestException('Invalid user or airline ID');
+    }
+
+    const moderator = await this.userModel.findById(userId).exec();
+
+    if (!moderator) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (moderator.role !== UserRole.AIRLINE_MODERATOR) {
+      throw new ForbiddenException(
+        'Only airline moderators can be assigned to an airline',
+      );
+    }
+
+    const airline = await this.airlineModel.findById(airlineId).exec();
+
+    if (!airline) {
+      throw new NotFoundException('Airline not found');
+    }
+
+    const updated = await this.userModel.findOneAndUpdate(
+      {
+        _id: userId,
+        role: UserRole.AIRLINE_MODERATOR,
+        status: { $ne: UserStatus.DELETED },
+      },
+      {
+        $set: {
+          airlineId: airline._id,
+          assignedProviderId: airline._id.toString(),
+        },
+        $inc: { tokenVersion: 1 },
+        $unset: {
+          refreshTokenHash: '',
+          refreshTokenExpiresAt: '',
+          lastActivityAt: '',
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      throw new BadRequestException('Moderator could not be updated');
+    }
+
+    return {
+      id: updated._id.toString(),
+      firstName: updated.firstName,
+      lastName: updated.lastName,
+      email: updated.email,
+      role: updated.role,
+      status: updated.status,
+      airlineId: updated.airlineId,
+      assignedProviderId: updated.assignedProviderId,
+    };
+  }
 }

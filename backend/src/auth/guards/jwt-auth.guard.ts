@@ -11,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
 import { UsersService } from '../../users/users.service';
-import { UserStatus } from '../../users/schemas/user.schema';
+import { UserStatus, UserRole } from '../../users/schemas/user.schema';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -81,6 +81,15 @@ export class JwtAuthGuard implements CanActivate {
       Object.assign(request, {
         user: {
           userId: user._id.toString(),
+          sub: user._id.toString(),
+          airlineId:
+            user.role === UserRole.AIRLINE_MODERATOR
+              ? (
+                  user.assignedProviderId ??
+                  user.airlineId?.toString() ??
+                  null
+                )
+              : null,
           role: user.role,
           assignedProviderId: user.assignedProviderId ?? null,
           mustChangePassword: user.mustChangePassword ?? false,
