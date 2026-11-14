@@ -1,140 +1,158 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 
-import { User, UserDocument, UserStatus } from './schemas/user.schema';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+
+import {
+  User,
+  UserDocument,
+  UserRole,
+} from './schemas/user.schema';
+
+import {
+  Airline,
+  AirlineDocument,
+} from '../airlines/schemas/airline.schema';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectModel(User.name)
-    private readonly userModel: Model<User>,
+    private readonly userModel: Model<UserDocument>,
+
+    @InjectModel(Airline.name)
+    private readonly airlineModel: Model<AirlineDocument>,
   ) {}
 
-  // Find a user by email
-  async findByEmail(email: string): Promise<UserDocument | null> {
+  async findByEmail(email: string) {
     return this.userModel
-      .findOne({ email: email.trim().toLowerCase() })
+      .findOne({ email: email.toLowerCase().trim() })
       .exec();
   }
 
-  // Find a user by email, including their password hash
-  // Only use this method inside authentication logic
-  async findByEmailWithPassword(
-    email: string,
-  ): Promise<UserDocument | null> {
+  async findByEmailWithPassword(email: string) {
     return this.userModel
-      .findOne({ email: email.trim().toLowerCase() })
+      .findOne({ email: email.toLowerCase().trim() })
       .select('+passwordHash')
       .exec();
   }
 
-  // Find a user by MongoDB ID
-  async findById(id: string): Promise<UserDocument | null> {
+  async findById(id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
     return this.userModel.findById(id).exec();
   }
 
-  // Create a new user with Terms and Privacy consent
-  async createUser(data: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    passwordHash: string;
-    termsAccepted: boolean;
-    termsAcceptedAt: Date;
-  }): Promise<UserDocument> {
-    const user = new this.userModel({
-      firstName: data.firstName,
-      lastName: data.lastName,
-      email: data.email.trim().toLowerCase(),
-      passwordHash: data.passwordHash,
-      termsAccepted: data.termsAccepted,
-      termsAcceptedAt: data.termsAcceptedAt,
-    });
+  async createUser(userData: Partial<User>) {
+    return this.userModel.create(userData);
+  }
+
+  // Assign an existing airline to an existing moderator
+  async assignModeratorToAirline(
+    userId: string,
+    airlineId: string,
+  ) {
+    if (
+      !Types.ObjectId.isValid(userId) ||
+      !Types.ObjectId.isValid(airlineId)
+    ) {
+      throw new BadRequestException(
+        'Invalid user or airline ID',
+      );
+    }
+
+    const moderator = await this.userModel
+      .findById(userId)
+      .exec();
+
+    if (!moderator) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (moderator.role !== UserRole.MODERATOR) {
+      throw new ForbiddenException(
+        'Only moderators can be assigned to an airline',
+      );
+    }
+
+    const airline = await this.airlineModel
+      .findById(airlineId)
+      .exec();
+
+    if (!airline) {
+      throw new NotFoundException('Airline not found');
+    }
+
+    moderator.airlineId = airline._id;
+
+    return moderator.save();
+  }
+
+  // Record failed login attempts and lock accounts when necessary
+  async recordFailedLogin(
+    userId: string,
+    maxFailedAttempts: number,
+    lockDurationMs: number,
+  ) {
+    const user = await this.userModel
+      .findByIdAndUpdate(
+        userId,
+        {
+          $inc: { failedLoginAttempts: 1 },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.failedLoginAttempts >= maxFailedAttempts) {
+      user.lockedUntil = new Date(
+        Date.now() + lockDurationMs,
+      );
+
+      await user.save();
+    }
+
+    return user;
+  }
+
+  async lockAccount(userId: string) {
+    const user = await this.userModel
+      .findById(userId)
+      .exec();
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    user.lockedUntil = new Date(
+      Date.now() + 15 * 60 * 1000,
+    );
 
     return user.save();
   }
-  // ACC-05: Record a failed login attempt
-async recordFailedLogin(
-  userId: string,
-  maxAttempts = 5,
-  lockDurationMs = 15 * 60 * 1000,
-) {
-  const now = new Date();
 
-  return this.userModel.findOneAndUpdate(
-    {
-      _id: userId,
-      status: UserStatus.ACTIVE,
-      $or: [
-        { lockedUntil: null },
-        { lockedUntil: { $exists: false } },
-        { lockedUntil: { $lte: now } },
-      ],
-    },
-    [
-      {
-        $set: {
-          failedLoginAttempts: {
-            $add: [
-              {
-                $cond: [
-                  {
-                    $and: [
-                      { $ne: ['$lockedUntil', null] },
-                      { $lte: ['$lockedUntil', now] },
-                    ],
-                  },
-                  0,
-                  { $ifNull: ['$failedLoginAttempts', 0] },
-                ],
-              },
-              1,
-            ],
-          },
+  async resetFailedLoginAttempts(userId: string) {
+    return this.userModel
+      .findByIdAndUpdate(
+        userId,
+        {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
         },
-      },
-      {
-        $set: {
-          lockedUntil: {
-            $cond: [
-              { $gte: ['$failedLoginAttempts', maxAttempts] },
-              new Date(now.getTime() + lockDurationMs),
-              null,
-            ],
-          },
-        },
-      },
-       ],
-    {
-      new: true,
-      updatePipeline: true,
-    },
-  );
-}
-
-// ACC-05: Temporarily lock an account
-async lockAccount(userId: string, lockedUntil: Date) {
-  return this.userModel.findByIdAndUpdate(
-    userId,
-    {
-      $set: { lockedUntil },
-    },
-    { new: true },
-  );
-}
-
-// ACC-05: Reset failed login attempts
-async resetFailedLoginAttempts(userId: string) {
-  return this.userModel.findByIdAndUpdate(
-    userId,
-    {
-      $set: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      },
-    },
-    { new: true },
-  );
-}
+        { new: true },
+      )
+      .exec();
+  }
 }

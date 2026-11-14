@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -48,7 +48,15 @@ export class User {
   })
   status: UserStatus;
 
-    @Prop({ type: Boolean, required: true, default: false })
+  // The airline assigned to this moderator
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Airline',
+    default: null,
+  })
+  airlineId: Types.ObjectId | null;
+
+  @Prop({ type: Boolean, required: true, default: false })
   termsAccepted: boolean;
 
   @Prop({ type: Date, default: null })
