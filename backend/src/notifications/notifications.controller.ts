@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Param,
-  ParseMongoIdPipe,
   Patch,
   Query,
   Req,
@@ -16,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ParseMongoIdPipe } from '../payments/pipes/parse-mongo-id.pipe';
 import { NotificationsService } from './notifications.service';
 
 type AuthenticatedRequest = Request & {

@@ -1,16 +1,10 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseMongoIdPipe,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ParseMongoIdPipe } from '../payments/pipes/parse-mongo-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
 import { RefundsService } from './refunds.service';
 

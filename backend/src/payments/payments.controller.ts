@@ -4,7 +4,6 @@ import {
   Get,
   Param,
   ParseEnumPipe,
-  ParseMongoIdPipe,
   Post,
   Req,
   UseGuards,
@@ -17,6 +16,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentsService } from './payments.service';
+import { ParseMongoIdPipe } from './pipes/parse-mongo-id.pipe';
 import { BookingType } from './schemas/payment.schema';
 
 type AuthenticatedRequest = Request & {
