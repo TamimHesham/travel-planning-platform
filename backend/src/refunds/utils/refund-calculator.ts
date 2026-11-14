@@ -1,11 +1,23 @@
+/** Tier as stored by the provider modules. The day field name differs per module. */
 export interface CancellationTier {
-  daysBefore: number; // threshold, integer >= 0
+  daysBefore?: number;
+  daysBeforeCheckIn?: number; // hotels (Member 3)
+  daysBeforeDeparture?: number; // flights
   refundPercentage: number; // 0-100
 }
 
 export interface RefundCalculation {
   percentage: number;
   amount: number;
+}
+
+function thresholdOf(tier: CancellationTier): number {
+  return (
+    tier.daysBefore ??
+    tier.daysBeforeCheckIn ??
+    tier.daysBeforeDeparture ??
+    Number.POSITIVE_INFINITY // tier without a threshold never applies
+  );
 }
 
 /** Whole days between now and the given date (negative if already passed). */
@@ -23,8 +35,8 @@ export function calculateRefund(
   totalAmount: number,
 ): RefundCalculation {
   const applicable = [...tiers]
-    .filter((t) => t.daysBefore <= daysRemaining)
-    .sort((a, b) => b.daysBefore - a.daysBefore)[0];
+    .filter((t) => thresholdOf(t) <= daysRemaining)
+    .sort((a, b) => thresholdOf(b) - thresholdOf(a))[0];
 
   const percentage = applicable ? applicable.refundPercentage : 0;
   // Round to 2 decimals
