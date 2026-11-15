@@ -2,17 +2,15 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
-  ForbiddenException,
 } from '@nestjs/common';
-
 import { JwtService } from '@nestjs/jwt';
-import { UsersService } from '../users/users.service';
-import { UserStatus } from '../users/schemas/user.schema';
+import * as bcrypt from 'bcrypt';
 
+import { generateRefreshToken } from './utils/refresh-token.util';
+import { UsersService } from '../users/users.service';
+import { UserRole, UserStatus } from '../users/schemas/user.schema';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
-
-import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class AuthService {
@@ -21,10 +19,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  // ==========================================
-  // ACC-01: USER REGISTRATION
-  // ==========================================
-
+  // REGISTER
   async register(registerDto: RegisterDto) {
     const {
       firstName,
@@ -34,9 +29,8 @@ export class AuthService {
       acceptTerms,
     } = registerDto;
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = email.toLowerCase().trim();
 
-    // Check whether the email is already registered
     const existingUser =
       await this.usersService.findByEmail(normalizedEmail);
 
@@ -44,35 +38,17 @@ export class AuthService {
       throw new ConflictException('Email is already registered');
     }
 
-    // Hash password securely
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Create user in MongoDB
-    let user;
+   const user = await this.usersService.createUser({
+  firstName: firstName.trim(),
+  lastName: lastName.trim(),
+  email: normalizedEmail,
+  passwordHash,
+  termsAccepted: acceptTerms,
+  termsAcceptedAt: new Date(),
+});
 
-    try {
-      user = await this.usersService.createUser({
-        firstName,
-        lastName,
-        email: normalizedEmail,
-        passwordHash,
-        termsAccepted: acceptTerms,
-        termsAcceptedAt: new Date(),
-      });
-    } catch (error) {
-      // Handle duplicate email caused by concurrent requests
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 11000
-      ) {
-        throw new ConflictException('Email is already registered');
-      }
-
-      throw error;
-    }
-
-    // Return safe user information
     return {
       message: 'Registration successful',
       user: {
@@ -86,98 +62,154 @@ export class AuthService {
     };
   }
 
-  // ==========================================
-  // ACC-04: USER LOGIN
-  // ACC-05: FAILED LOGIN ATTEMPTS AND LOCKOUT
-  // ==========================================
+ async login(loginDto: LoginDto) {
+  const email = loginDto.email.trim().toLowerCase();
 
-  async login(loginDto: LoginDto) {
-    const { email, password } = loginDto;
+  const user = await this.usersService.findByEmailWithPassword(email);
 
-    // Temporary settings until requirements are confirmed
-    const MAX_FAILED_ATTEMPTS = 5;
-    const LOCK_DURATION_MS = 15 * 60 * 1000;
+  if (!user) {
+    throw new UnauthorizedException('Invalid email or password');
+  }
 
-    // Step 1: Find user, including password hash
-    const user =
-      await this.usersService.findByEmailWithPassword(email);
+  if (user.status === UserStatus.SUSPENDED) {
+    throw new UnauthorizedException('Account suspended');
+  }
 
-    // Step 2: Reject unknown email
-    if (!user) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
-    }
+  if (user.status !== UserStatus.ACTIVE) {
+    throw new UnauthorizedException('Invalid email or password');
+  }
 
-    // Step 3: Reject inactive accounts
-    if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenException(
-        'Account is not active',
-      );
-    }
-
-    // Step 4: Check whether account is locked
-if (user.lockedUntil) {
-  const now = new Date();
-
-  // Account is still locked
-  if (user.lockedUntil > now) {
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
     throw new UnauthorizedException(
-      'Invalid email or password',
+      'Account temporarily locked. Please try again later.',
     );
   }
 
-  // Lockout has expired: reset the counter
-  await this.usersService.resetFailedLoginAttempts(
-    user._id.toString(),
-  );
-}
-
-    // Step 5: Verify password
-    const isPasswordValid = await bcrypt.compare(
-      password,
-      user.passwordHash,
-    );
-
-    // Step 6: Handle incorrect password
-    if (!isPasswordValid) {
-  // Atomically increment failed attempts and apply lockout
-  await this.usersService.recordFailedLogin(
-    user._id.toString(),
-    MAX_FAILED_ATTEMPTS,
-    LOCK_DURATION_MS,
+  const validPassword = await bcrypt.compare(
+    loginDto.password,
+    user.passwordHash,
   );
 
-  throw new UnauthorizedException(
-    'Invalid email or password',
-  );
-}
-
-    // Step 7: Successful login resets failed attempts
-    await this.usersService.resetFailedLoginAttempts(
+  if (!validPassword) {
+    const updatedUser = await this.usersService.recordFailedLogin(
       user._id.toString(),
     );
 
-    // Step 8: Generate JWT
-    const payload = {
+    if (
+      updatedUser?.lockedUntil &&
+      updatedUser.lockedUntil > new Date()
+    ) {
+      throw new UnauthorizedException(
+        'Account temporarily locked. Please try again later.',
+      );
+    }
+
+    throw new UnauthorizedException('Invalid email or password');
+  }
+
+  await this.usersService.resetFailedLoginAttempts(
+    user._id.toString(),
+  );
+
+  const accessToken = await this.jwtService.signAsync(
+    {
       sub: user._id.toString(),
       role: user.role,
-    };
+      tokenVersion: user.tokenVersion ?? 0,
+    },
+    { expiresIn: '15m' },
+  );
 
-    const accessToken =
-      await this.jwtService.signAsync(payload);
+  const refreshToken = generateRefreshToken();
 
-    // Step 9: Return authentication result
-    return {
-      accessToken,
-      user: {
-        id: user._id.toString(),
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-        status: user.status,
-      },
-    };
+  await this.usersService.saveRefreshToken(
+    user._id.toString(),
+    refreshToken,
+  );
+
+  return {
+    accessToken,
+    refreshToken,
+    user: {
+      id: user._id.toString(),
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      mustChangePassword: user.mustChangePassword ?? false,
+    },
+  };
+}
+
+  async forgotPassword(email: string) {
+  const resetToken =
+    await this.usersService.createPasswordResetToken(email);
+
+  if (resetToken) {
+    // TODO: Send the reset token through an email service.
+    // Never log or return the raw token.
   }
+
+  return {
+    message:
+      'If an account exists with this email, password reset instructions will be sent.',
+  };
+}
+
+async resetPassword(token: string, newPassword: string) {
+  return this.usersService.resetPassword(token, newPassword);
+}
+async refreshSession(refreshToken: string) {
+  if (
+    !refreshToken ||
+    !/^[a-f0-9]{64}$/.test(refreshToken)
+  ) {
+    throw new UnauthorizedException('Invalid refresh token');
+  }
+
+  // 1. Identify the user from the stored token hash
+  const user = await this.usersService.findUserByRefreshToken(
+    refreshToken,
+  );
+
+  if (!user) {
+    throw new UnauthorizedException(
+      'Invalid or expired refresh token',
+    );
+  }
+
+  // 2. Generate a replacement refresh token
+  const newRefreshToken = generateRefreshToken();
+
+  // 3. Atomically rotate the refresh token
+  const rotated = await this.usersService.rotateRefreshToken(
+    user._id.toString(),
+    refreshToken,
+    newRefreshToken,
+  );
+
+  if (!rotated) {
+    throw new UnauthorizedException(
+      'Refresh session expired or invalid',
+    );
+  }
+
+  // 4. Generate a new access token
+  const accessToken = await this.jwtService.signAsync(
+    {
+      sub: user._id.toString(),
+      role: user.role,
+      tokenVersion: user.tokenVersion ?? 0,
+    },
+    {
+      expiresIn: '15m',
+    },
+  );
+
+  return {
+    accessToken,
+    refreshToken: newRefreshToken,
+  };
+}
 }

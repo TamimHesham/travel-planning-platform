@@ -404,6 +404,96 @@ UsersService was exported from UsersModule.
 
 This prepared the application for subsequent implementation of user creation, retrieval, registration, and authentication functionality.
 
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Member 3 — Hotels, Rooms, and Availability
+Prompt:
+This is the project description and the part I am assigned to make. I am Member 3. Help me do it step by step and explain what you are doing so I can understand it.
+
+How the output was used:
+Reviewed the existing NestJS project structure and implemented the Member 3 hotel functionality in `backend/src/hotels/`: MongoDB schemas for hotels, hotel policies, rooms, and blocked periods; DTO validation; public hotel search, filtering, sorting, pagination, hotel details, and room-availability queries; and authenticated hotel/room management with moderator-to-hotel assignment checks. Added Swagger documentation and backend README guidance. Blocked date ranges use inclusive check-in and exclusive check-out dates.
+
+The existing hotel-booking module is owned by Member 4. Reservation listings and reservation-level overlap protection were left for integration with Member 4's booking schema and service rather than introducing a duplicate booking model.
+
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Mandatory AI Prompt Log
+Prompt:
+Log this chat in `AI_PROMPTS.txt` using the required prompt-log format, including the prompt and how the output was used.
+
+How the output was used:
+Updated this file with dated entries recording the Member 3 implementation request, related requirement, and a summary of how the AI-assisted output was applied and integrated.
+
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Member 3 — Hotels, Rooms, and Availability
+Prompt:
+Tell me what is finished and what still needs work so I can do it, and don't forget to log this chat.
+
+How the output was used:
+Reviewed the current Member 3 hotel implementation and validation status, then summarized completed work and remaining tasks, including integration with Member 4's hotel bookings, Swagger/API testing, and resolving the existing TypeScript 7 build and Jest configuration incompatibility.
+
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Backend Build and Test Configuration
+Prompt:
+Help me resolve the existing TypeScript 7 build and Jest configuration incompatibility.
+
+How the output was used:
+Changed the backend TypeScript dependency to the supported TypeScript 6 range, set an explicit TypeScript rootDir, and configured Jest and ts-jest to run the ESM-only NestJS testing packages. The Nest build, backend lint, and unit tests passed. The end-to-end test could not complete because MongoDB Atlas DNS/database connection was unavailable in the test environment.
+
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: MongoDB Atlas Connection Verification
+Prompt:
+Try to connect to the MongoDB database; it is working now in my browser.
+
+How the output was used:
+Compared DNS SRV resolution using the system resolver and the configured public DNS resolver, then updated the e2e test to use the same DNS workaround as the application and verify the actual Mongoose connection state. The MongoDB Atlas connection e2e test passed.
+
+================================================
+Date: 2026-11-09
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Member 3 — Hotel API Testing
+Prompt:
+Help me test hotel search, availability, overlapping blocked dates, and moderator ownership, fix any bugs found, and log this chat.
+
+How the output was used:
+Added hotel service tests for search filters and pagination, date-based search availability, available-room filtering, blocked-period overlap conflicts, and rejecting a moderator's edit to a hotel assigned to another moderator. Fixed the Jest ESM test's explicit jest-helper import. All 9 unit tests passed.
+
+================================================
+Date: 2026-11-10
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Reviewed Hotel Requirements HTL-01 to HTL-24
+Prompt:
+Help me implement the missing parts of the hotel requirements in the reviewed requirements spreadsheet, tell me what needs to change, and log this chat.
+
+How the output was used:
+Updated the hotel and room schemas to match individually bookable rooms with unique room numbers, bed counts, occupancy, and positive nightly prices. Added hotel photos and rating summary fields, hotel cancellation tiers, non-overlapping room bookable periods, date/guest/room-aware hotel search, combined room occupancy checks, average-rating and price filtering/sorting, total-stay room prices, and a paginated hotel-review read endpoint/schema. Updated hotel API documentation and tests. The spreadsheet-required booking-aware block/deactivation protection, booked-room status, moderator reservation listing, and review submission tied to completed reservations remain pending integration with Member 4's booking schema/service.
+
+================================================
+Date: 2026-11-11
+Student: Abdelrahman El Zaghal
+Tool: ChatGPT
+Related Requirement: Member 3 — Remaining Hotel Work
+Prompt:
+Do all the missing work for Member 3 that can be completed while Member 4 finishes his part.
+
+How the output was used:
+Reviewed the current hotel module and requirement gaps. Confirmed the independent Member 3 hotel features are implemented and clarified that reservation-aware availability, booked-room status, reservation listings, and reservation-verified review create/edit/delete require Member 4's booking schema/service. Corrected the hotel API authentication documentation.
+
 ============================================================
 CURRENT DEVELOPMENT STATUS
 ==========================
@@ -482,3 +572,70 @@ Verification:
 ============================================================
 END OF INITIAL DOCUMENTATION
 ============================
+
+============================================================
+Date: 2026-11-13
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: ACC-01, ACC-04 through ACC-19, GEN-07
+
+Prompt summary:
+Review Task 1 against the official Excel requirements and current source;
+identify independent fixes versus integration dependencies; provide complete
+replacement code blocks and PowerShell API checks before pushing.
+
+How the output was used:
+Reviewed and updated session revocation, login error messages, moderator
+roles and admin-set temporary passwords, current-user access during forced
+password changes, authenticated provider context, and Swagger configuration.
+Executed manual API checks for password changes, suspension/reactivation,
+admin reset, audit records and moderator creation. Recorded remaining
+integration requirements in README.md.
+============================================================
+
+============================================================
+Date: 2026-11-14
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: Task 1 / Task 2 integration
+
+Prompt summary:
+Resolve PR #4 conflicts with develop while preserving authentication
+security and airline/flight functionality.
+
+How the output was used:
+Preserved Task 1 authentication, session checks, Swagger and account APIs.
+Retained Task 2 airline assignment and airline model registration.
+Connected userId/sub and assignedProviderId/airlineId request conventions.
+Updated airline/flight controllers to require airline_moderator.
+Airline assignment now synchronizes provider fields and revokes sessions.
+
+Validation:
+Merge conflicts resolved and NestJS build completed without errors.
+Combined runtime/API verification remains pending.
+============================================================
+
+============================================================
+Date: 2026-11-14
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: Task 3 hotel integration with Tasks 1 and 2
+
+Prompt summary:
+Resolve PR #6 conflicts while preserving hotel functionality and
+the existing authentication, Swagger and test configuration.
+
+How the output was used:
+Resolved package, authentication module, startup and Jest conflicts.
+Preserved the airport seed command and dedicated Jest TypeScript config.
+Corrected the database connection test setup and duplicate rootDir.
+Aligned hotel role checks with hotel_moderator.
+Made HotelsAuthGuard delegate to the shared JwtAuthGuard so hotel
+endpoints enforce session revocation, inactivity expiry and mandatory
+password changes. Hotel authentication now uses login cookies.
+
+Validation:
+NestJS build passed.
+All 16 tests in hotels.service.spec.ts passed.
+Live hotel authentication and database e2e checks were not run.
+============================================================

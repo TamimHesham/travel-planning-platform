@@ -18,6 +18,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { ReferenceDataModule } from './reference-data/reference-data.module';
 import { CommonModule } from './common/common.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { CommonModule } from './common/common.module';
     AuditLogsModule,
     ReferenceDataModule,
     CommonModule,
+    MailModule,
   ],
 })
 export class AppModule {}
