@@ -450,5 +450,35 @@ AI assistance does not replace the student's responsibility to understand, verif
 This document will be updated as development progresses.
 
 ============================================================
+ENTRY 03 — TASK 4 FLIGHT AND HOTEL BOOKING SYSTEMS
+=================================================
+
+Date: November 10–12, 2026
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Area: Task 4 — Flight and Hotel Booking Systems (FLT-12, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26, FLT-29, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, PAY-01, PAY-02, PAY-03, GEN-05, GEN-11)
+
+Prompt Summary:
+
+"Review Member 4's existing implementation against the reviewed Excel requirements and project PDF. Complete round-trip bookings, passenger age and infant rules, 10-minute holds, concurrency protection, hotel room assignments and overlap checks, cancellation/refund policy flows, e-ticket delivery, booking history and the Task 2/3/5 service contracts."
+
+AI Contribution:
+
+* Implemented one-way and round-trip flight bookings, cabin-specific fare snapshots, passenger age validation, infant pricing without a seat, extra-bag weight/fee validation, e-ticket PDFs, and policy-based cancellation quotes.
+* Implemented 10-minute flight and hotel holds, transactional seat/room-night claims, concurrent-overbooking protection, expiry sweeps, and booking completion transitions. Payment confirmation now also verifies that every expected active inventory claim still exists.
+* Implemented hotel reservations with per-room adult/child assignments, occupancy checks, whole-reservation atomic holds, price snapshots, cancellations, and review-eligibility support.
+* Added owner-protected booking history/details/cancellation APIs, paginated provider report service methods, policy-acceptance hooks, payment-confirmation hooks, and refund-status hooks for Tasks 2, 3, and 5. Flight booking creation and payment confirmation reject inactive airlines.
+* Updated Swagger DTO documentation and the cross-task data/service contract in docs/task-4/TASK4-INTEGRATION.md.
+
+Implementation Status:
+
+The Task 4 code was added on the current local develop checkout because the feature branch ref could not be created in this environment. It has not been committed, pushed, or merged. The Task 2, 3, and 5 provider modules in the current checkout are still placeholders; their fields and service integration must be reconciled with the Task 4 integration contract before merge.
+
+Verification:
+
+`npm run build` and the focused Oxlint check passed after the requirements-based rework. Two temporary in-memory integration checks passed for round-trip flight hold/payment confirmation and multi-night hotel hold/overlap prevention; the temporary test harness was removed after execution. No MongoDB Atlas, Stripe webhook, or live Swagger integration test has been run. Task 2, 3, and 5 provider/payment modules in this checkout are still placeholders, so those checks require their implementations to be merged.
+
+============================================================
 END OF INITIAL DOCUMENTATION
 ============================
