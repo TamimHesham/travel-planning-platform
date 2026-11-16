@@ -15,15 +15,15 @@ import { UserRole, UserStatus } from '../../users/schemas/user.schema';
 export class ListAccountsDto {
   @ApiPropertyOptional({
     description:
-      'Case-insensitive literal substring of full name or email; surrounding whitespace is ignored',
-    maxLength: 200,
+      'Case-insensitive literal substring of first name, last name or email; surrounding whitespace is ignored',
+    maxLength: 100,
   })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
   @IsString()
-  @MaxLength(200)
+  @MaxLength(100)
   search?: string;
 
   @ApiPropertyOptional({ enum: UserRole })
@@ -39,6 +39,7 @@ export class ListAccountsDto {
   @ApiPropertyOptional({
     default: 1,
     minimum: 1,
+    maximum: Math.floor(Number.MAX_SAFE_INTEGER / 10),
     description: 'Page number; page size is fixed at 10 (GEN-05)',
   })
   @IsOptional()
@@ -51,46 +52,43 @@ export class ListAccountsDto {
   page: number = 1;
 }
 
+// Existing HTTP fields are retained for compatibility with /api/admin/users.
 export class AccountListingItemDto {
-  @ApiProperty()
-  id: string;
-
-  @ApiProperty({ description: 'First and last name joined with a space' })
-  name: string;
-
-  @ApiProperty()
-  email: string;
-
-  @ApiProperty({ enum: UserRole })
-  role: UserRole;
-
-  @ApiProperty({ enum: UserStatus })
-  status: UserStatus;
-
+  @ApiProperty() id: string;
+  @ApiProperty({
+    description:
+      'Given name; together with lastName represents the account name',
+  })
+  firstName: string;
+  @ApiProperty() lastName: string;
+  @ApiProperty() email: string;
+  @ApiProperty({ enum: UserRole }) role: UserRole;
+  @ApiProperty({ enum: UserStatus }) status: UserStatus;
   @ApiProperty({
     type: String,
-    format: 'date-time',
     nullable: true,
-    description:
-      'User createdAt timestamp; null only for legacy records missing that timestamp',
+    description: 'Existing moderator assignment; null if unassigned',
   })
-  registrationDate: Date | null;
+  assignedProviderId: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    description:
+      'Registration date; omitted for legacy accounts without a timestamp',
+  })
+  createdAt?: Date;
+  @ApiPropertyOptional({ type: String, format: 'date-time' }) updatedAt?: Date;
 }
 
-// ACC-14: Models for the future guarded GET /api/admin/accounts response.
+export class AccountListingPaginationDto {
+  @ApiProperty() page: number;
+  @ApiProperty({ enum: [10] }) limit: number;
+  @ApiProperty() total: number;
+  @ApiProperty() totalPages: number;
+}
+
 export class AccountListingPageDto {
-  @ApiProperty({ type: [AccountListingItemDto] })
-  items: AccountListingItemDto[];
-
-  @ApiProperty()
-  total: number;
-
-  @ApiProperty()
-  page: number;
-
-  @ApiProperty({ enum: [10] })
-  pageSize: number;
-
-  @ApiProperty()
-  totalPages: number;
+  @ApiProperty({ type: [AccountListingItemDto] }) data: AccountListingItemDto[];
+  @ApiProperty({ type: AccountListingPaginationDto })
+  pagination: AccountListingPaginationDto;
 }

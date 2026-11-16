@@ -64,23 +64,40 @@ export class ListOpenReportsDto {
   page: number = 1;
 }
 
-export class ResolveReportDto {
+export class ReportPathDto {
   @ApiProperty({ description: 'Report ID from route path' })
   @IsMongoId()
   reportId: string;
+}
+
+export class ReportDecisionDto {
   @ApiProperty({ enum: ModerationDecision })
   @IsEnum(ModerationDecision)
   decision: ModerationDecision;
 }
 
-export class DirectContentModerationDto {
+export class ContentPathDto {
   @ApiProperty({ enum: ModeratedContentType })
   @IsEnum(ModeratedContentType)
   contentType: ModeratedContentType;
   @ApiProperty() @IsMongoId() contentId: string;
+}
+
+export class ContentDecisionDto {
   @ApiProperty({ enum: [ModerationDecision.HIDE, ModerationDecision.DELETE] })
   @IsIn([ModerationDecision.HIDE, ModerationDecision.DELETE])
   decision: ModerationDecision.HIDE | ModerationDecision.DELETE;
+}
+
+// Combined internal policy inputs retain strict validation.
+export class ResolveReportDto extends ReportDecisionDto {
+  @ApiProperty() @IsMongoId() reportId: string;
+}
+export class DirectContentModerationDto extends ContentDecisionDto {
+  @ApiProperty({ enum: ModeratedContentType })
+  @IsEnum(ModeratedContentType)
+  contentType: ModeratedContentType;
+  @ApiProperty() @IsMongoId() contentId: string;
 }
 
 export class OpenReportResponseDto {
@@ -93,9 +110,12 @@ export class OpenReportResponseDto {
   })
   reason: string;
   @ApiProperty({
-    description: 'Reporter ID only; no email/profile credentials',
+    type: String,
+    nullable: true,
+    description:
+      'Reporter ID only; null when the populated account no longer exists; no profile data',
   })
-  reporterId: string;
+  reporterId: string | null;
   @ApiProperty({ enum: [ModerationReportStatus.OPEN] })
   status: ModerationReportStatus.OPEN;
   @ApiProperty({ format: 'date-time' }) createdAt: string;

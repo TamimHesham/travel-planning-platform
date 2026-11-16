@@ -33,6 +33,7 @@ function setup() {
     createdAt: new Date('2026-11-12T10:00:00Z'),
   };
   const query = {
+    select: jest.fn().mockReturnThis(),
     sort: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),
     limit: jest.fn().mockReturnThis(),
@@ -138,14 +139,15 @@ describe('GEN-07 audit logging (mock database)', () => {
     const from = '2026-11-01T00:00:00Z',
       to = '2026-11-12T23:59:59Z';
     await service.list({ ...record(), page: '2', from, to });
-    const expected = {
-      ...record(),
-      actorId: new Types.ObjectId(actorId),
-      targetId: new Types.ObjectId(targetId),
+    const filter = model.find.mock.calls[0][0];
+    expect(model.countDocuments).toHaveBeenCalledWith(filter);
+    expect(filter).toMatchObject({
       createdAt: { $gte: new Date(from), $lte: new Date(to) },
-    };
-    expect(model.find).toHaveBeenCalledWith(expected);
-    expect(model.countDocuments).toHaveBeenCalledWith(expected);
+    });
+    expect(JSON.stringify(filter)).toContain('USER_SUSPENDED');
+    expect(JSON.stringify(filter)).toContain('performedBy');
+    expect(JSON.stringify(filter)).toContain('targetUserId');
+    expect(filter.$and).toHaveLength(4);
     expect(query.skip).toHaveBeenCalledWith(10);
   });
 
@@ -236,7 +238,7 @@ describe('GEN-07 audit logging (mock database)', () => {
   it('provides Swagger models and an append-only service surface', () => {
     expect(
       Object.getOwnPropertyNames(AuditLogsService.prototype).sort(),
-    ).toEqual(['constructor', 'create', 'findAll', 'list', 'record']);
+    ).toEqual(['constructor', 'create', 'findAll', 'insert', 'list', 'record']);
     expect(Object.keys(AuditLogSchema.paths).sort()).toEqual([
       '_id',
       'action',
@@ -258,9 +260,7 @@ describe('merged audit compatibility', () => {
     const model = {
       create: jest.fn().mockResolvedValue([{}]),
     };
-    const service = new AuditLogsService(
-      model as unknown as Model<AuditLog>,
-    );
+    const service = new AuditLogsService(model as unknown as Model<AuditLog>);
     const session = {} as import('mongoose').ClientSession;
 
     await service.create(
@@ -290,8 +290,9 @@ describe('merged audit compatibility', () => {
       { session },
     );
 
-    expect(JSON.stringify(model.create.mock.calls))
-      .not.toContain('must-not-be-stored');
+    expect(JSON.stringify(model.create.mock.calls)).not.toContain(
+      'must-not-be-stored',
+    );
   });
 
   it('preserves older account audit records in the existing listing API', async () => {
@@ -304,6 +305,7 @@ describe('merged audit compatibility', () => {
     };
 
     const query = {
+      select: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
@@ -318,9 +320,7 @@ describe('merged audit compatibility', () => {
       }),
     };
 
-    const service = new AuditLogsService(
-      model as unknown as Model<AuditLog>,
-    );
+    const service = new AuditLogsService(model as unknown as Model<AuditLog>);
 
     const result = await service.findAll();
 
@@ -332,5 +332,186 @@ describe('merged audit compatibility', () => {
       }),
     );
     expect(result.pagination.total).toBe(1);
+  });
+});
+
+describe('GEN-07 consolidated write/read safety', () => {
+  it('passes a session through record() using the same array insert contract as create()', async () => {
+    const { service, model, log } = setup();
+    const session = {} as import('mongoose').ClientSession;
+    model.create.mockResolvedValueOnce([log]);
+    await service.record(record(), session);
+    expect(model.create).toHaveBeenCalledWith(
+      [expect.objectContaining(recordIds())],
+      { session },
+    );
+  });
+
+  function recordIds() {
+    return {
+      actorId: new Types.ObjectId(actorId),
+      targetId: new Types.ObjectId(targetId),
+      action: AuditAction.SUSPEND,
+      targetType: AuditTargetType.USER,
+    };
+  }
+
+  it.each([
+    'USER_SUSPENDED',
+    'USER_REACTIVATED',
+    'USER_PASSWORD_RESET',
+    'MODERATOR_CREATED',
+  ])('normalizes legacy write action %s', async (action) => {
+    const { service, model } = setup();
+    await service.create({
+      action,
+      performedBy: actorId,
+      targetUserId: targetId,
+    });
+    expect(model.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        legacyAction: action,
+        actorId: new Types.ObjectId(actorId),
+        targetId: new Types.ObjectId(targetId),
+      }),
+    );
+    expect(model.create.mock.calls[0][0].action).toBe(
+      {
+        USER_SUSPENDED: AuditAction.SUSPEND,
+        USER_REACTIVATED: AuditAction.REACTIVATE,
+        USER_PASSWORD_RESET: AuditAction.RESET_PASSWORD,
+        MODERATOR_CREATED: AuditAction.CREATE,
+      }[action],
+    );
+  });
+
+  it('preserves explicit moderator classification for account suspension', async () => {
+    const { service, model } = setup();
+    await service.create({
+      action: 'USER_SUSPENDED',
+      performedBy: actorId,
+      targetUserId: targetId,
+      targetType: AuditTargetType.MODERATOR,
+    });
+    expect(model.create).toHaveBeenCalledWith(
+      expect.objectContaining({ targetType: AuditTargetType.MODERATOR }),
+    );
+  });
+
+  it.each(['password-like-value', 'Bearer secret', 'invalid-provider'])(
+    'drops non-ID provider metadata and non-IP source strings: %s',
+    async (secret) => {
+      const { service, model } = setup();
+      await service.create({
+        action: 'USER_PASSWORD_RESET',
+        performedBy: actorId,
+        targetUserId: targetId,
+        details: {
+          assignedProviderId: secret,
+          password: secret,
+          token: secret,
+        },
+        ipAddress: secret,
+      });
+      expect(JSON.stringify(model.create.mock.calls)).not.toContain(secret);
+    },
+  );
+
+  it('sanitizes historical nested metadata and safe output aliases', async () => {
+    const { service, query, log } = setup();
+    query.exec.mockResolvedValueOnce([
+      {
+        ...log,
+        details: {
+          assignedProviderId: targetId,
+          temporaryPassword: 'secret-value',
+          nested: { token: 'secret-value' },
+        },
+        ipAddress: 'secret-value',
+        password: 'secret-value',
+      },
+    ]);
+    const result = await service.findAll();
+    expect(result.data[0].details).toEqual({ assignedProviderId: targetId });
+    expect(result.data[0].canonicalAction).toBe(AuditAction.SUSPEND);
+    expect(JSON.stringify(result)).not.toContain('secret-value');
+  });
+
+  it('does not return arbitrary historical action or identity values', async () => {
+    const { service, query, log } = setup();
+    query.exec.mockResolvedValueOnce([
+      {
+        ...log,
+        action: 'secret-value',
+        legacyAction: 'secret-value',
+        actorId: 'secret-value',
+        targetId: 'secret-value',
+        targetType: 'secret-value',
+        createdAt: 'secret-value',
+      },
+    ]);
+    const result = await service.list();
+    expect(result.items[0]).toMatchObject({
+      actorId: null,
+      targetId: null,
+      action: null,
+      targetType: null,
+    });
+    expect(JSON.stringify(result)).not.toContain('secret-value');
+  });
+
+  it.each(['__proto__', 'constructor', 'LOGIN', 'secret-value'])(
+    'rejects unsupported compatibility action %s',
+    async (action) => {
+      const { service, model } = setup();
+      await expect(
+        service.create({
+          action,
+          performedBy: actorId,
+          targetUserId: targetId,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(model.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([0, 1, 20, 100, NaN])(
+    'rejects non-10 compatibility limits: %p',
+    async (limit) => {
+      const { service, model } = setup();
+      await expect(service.findAll(1, limit)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(model.find).not.toHaveBeenCalled();
+    },
+  );
+
+  it('propagates a transactional insert failure', async () => {
+    const { service, model } = setup();
+    model.create.mockRejectedValueOnce(new Error('audit insert failed'));
+    await expect(
+      service.create(
+        {
+          action: 'USER_SUSPENDED',
+          performedBy: actorId,
+          targetUserId: targetId,
+        },
+        {} as import('mongoose').ClientSession,
+      ),
+    ).rejects.toThrow('audit insert failed');
+  });
+
+  it('requires validated structured metadata for canonical recording', async () => {
+    const { service, model } = setup();
+    await expect(
+      service.record({
+        ...record(),
+        details: {
+          assignedProviderId: targetId,
+          temporaryPassword: 'secret-value',
+        },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(model.create).not.toHaveBeenCalled();
   });
 });

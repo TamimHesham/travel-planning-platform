@@ -16,11 +16,11 @@ export enum InspectionBookingType {
   HOTEL = 'hotel',
 }
 export enum InspectionBookingStatus {
-  PENDING_PAYMENT = 'Pending Payment',
-  CONFIRMED = 'Confirmed',
-  COMPLETED = 'Completed',
-  EXPIRED = 'Expired',
-  CANCELLED = 'Cancelled',
+  PENDING_PAYMENT = 'pending_payment',
+  CONFIRMED = 'confirmed',
+  COMPLETED = 'completed',
+  EXPIRED = 'expired',
+  CANCELLED = 'cancelled',
 }
 
 export class ListAdministrativeBookingsDto {
@@ -100,6 +100,16 @@ export class InspectionAmountDto {
   currency: string;
 }
 
+export class InspectionFlightSegmentDto {
+  @ApiProperty() flightId: string;
+  @ApiProperty({
+    type: InspectionPartyDto,
+    description: 'Airline for this segment; may differ on the return segment',
+  })
+  provider: InspectionPartyDto;
+  @ApiProperty({ type: InspectionDatesDto }) dates: InspectionDatesDto;
+}
+
 export class AdministrativeBookingDto {
   @ApiProperty() id: string;
   @ApiProperty({ enum: InspectionBookingType }) type: InspectionBookingType;
@@ -111,7 +121,16 @@ export class AdministrativeBookingDto {
   })
   reference: string | null;
   @ApiProperty({ type: InspectionPartyDto }) user: InspectionPartyDto;
-  @ApiProperty({ type: InspectionPartyDto }) provider: InspectionPartyDto;
+  @ApiProperty({
+    type: [InspectionPartyDto],
+    description: 'Distinct airlines across all flight segments, or one hotel',
+  })
+  providers: InspectionPartyDto[];
+  @ApiPropertyOptional({
+    type: [InspectionFlightSegmentDto],
+    description: 'Ordered flight segments only; omitted for hotel bookings',
+  })
+  segments?: InspectionFlightSegmentDto[];
   @ApiProperty({ type: InspectionDatesDto }) dates: InspectionDatesDto;
   @ApiProperty({ type: InspectionAmountDto }) amount: InspectionAmountDto;
   @ApiProperty({ enum: InspectionBookingStatus })

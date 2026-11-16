@@ -1,40 +1,40 @@
-import { Exclude } from 'class-transformer';
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { IsMongoId } from 'class-validator';
-import { RegisterDto } from '../../auth/dto/register.dto';
 
-// ACC-07a: Reuse Member 1's password rules without registering or hashing users.
-export class AdminPasswordResetDto extends PickType(RegisterDto, [
-  'password',
-] as const) {
+// Member 1 generates the temporary password; never accept a password/body here.
+export class AdminPasswordResetDto {
   @ApiProperty({
-    description:
-      'User or moderator ID from the route path, never overridden by the request body',
+    description: 'User/moderator ID from the path, never from the request body',
   })
   @IsMongoId()
   targetId: string;
-
-  @ApiProperty({
-    format: 'password',
-    writeOnly: true,
-    minLength: 8,
-    maxLength: 128,
-    description:
-      'Admin-set temporary password. Never returned, logged or placed in audit metadata.',
-  })
-  @Exclude({ toPlainOnly: true })
-  password: string;
 }
 
-// Future success model only; blocked reset methods never return this response.
-export class AdminPasswordResetResponseDto {
-  @ApiProperty()
-  targetId: string;
+export class AdminPasswordResetPathDto {
+  @ApiProperty({
+    description: 'Existing user/moderator account ID',
+    pattern: '^[a-fA-F0-9]{24}$',
+  })
+  @IsMongoId()
+  id: string;
+}
 
+// Preserve the existing authenticated-administrator handoff. No example values.
+export class AdminPasswordResetResponseDto {
+  @ApiProperty() message: string;
+  @ApiProperty() userId: string;
+  @ApiProperty({
+    type: String,
+    format: 'password',
+    readOnly: true,
+    description:
+      'Sensitive owner-generated temporary password, returned only to the authenticated administrator after transaction success. Never log, cache or place in audit metadata.',
+  })
+  temporaryPassword: string;
   @ApiProperty({
     enum: [true],
     description:
-      'The owner must guarantee password change at next login before this success model can be used.',
+      'Account must change its password before continuing; suspension is preserved',
   })
-  requiresPasswordChange: boolean;
+  mustChangePassword: boolean;
 }

@@ -1349,3 +1349,515 @@ Connect pending planning services and booking/moderation adapters.
 Verify the production module startup and live administrative workflows.
 Historical audit filtering across both storage formats remains to be reviewed.
 ============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: ACC-14 administrative account listing integration
+
+Prompt summary:
+Consolidate the merged GET /api/admin/users route and Task 8 listing service.
+Read the official PDF/workbook and current source first. Keep existing admin
+guards, User schema and owner service unchanged; enforce fixed pages of 10,
+validated input, safe output, role/status filtering and account name/email search.
+Preserve API consumers and change only Task 8 files plus this log. Verify actual
+guarded HTTP integration offline without secrets, database access or seeds.
+
+How the output was used:
+Kept the existing /api/admin/users route and data/pagination response contract.
+Made AdminService.listAccounts delegate to UsersService.findAllUsers with limit 10,
+removing the duplicate Task 8 model query and redundant User model registration.
+Preserved existing first-name/last-name/email search and all owner role/status
+values, including specialized and legacy moderator roles. Added response
+allowlisting, strict query DTOs, Swagger documentation and offline HTTP tests
+using real controller, services and guards with in-memory infrastructure.
+Updated only ACC-14 documentation and added a focused no-emit TypeScript config.
+
+Compatibility:
+Existing limit=10 remains valid; other page sizes now return 400 (GEN-05).
+The old unrouted Task 8 combined-full-name phrase search is replaced by the
+owner query's existing first-name/last-name/email semantics. Adding combined-name
+phrase search requires Member 1 coordination. No owner files were modified.
+
+Validation:
+ACC-14 suites: 76 tests passed (25 delegation/input tests, 51 HTTP tests).
+Focused ACC-14 TypeScript check passed without emitting artifacts.
+Repository production type check: 4 errors for missing stripe/nodemailer modules.
+Repository full type check: those 4 errors plus 9 existing airline/hotel test errors.
+No shared database, environment files, seeds, production startup, commits or pushes.
+============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: GEN-07 administrative audit logging integration
+
+Prompt summary:
+Preserve uncommitted ACC-14 integration. Consolidate legacy transactional
+create(data, session?) and foundation record/list audit implementations. Keep
+owner guard/transaction behavior, safe historical compatibility, fixed pages of
+10, safe filters/metadata and accurate Swagger. Add offline guarded HTTP tests.
+Change only Task 8 files and this log; no secrets, database access or seeds.
+
+How the output was used:
+Unified audit insertion behind create and record, both session-capable, and
+unified listing behind list with a findAll compatibility wrapper. Preserved the
+existing audit HTTP envelope/action aliases and added canonicalAction. Added
+historical actor/target/action/type filtering with canonical-field precedence,
+strict query validation, projected/allowlisted output and sanitized ID/IP metadata.
+Existing account mutation transactions now classify moderator audit targets using
+a role-only read on the registered User model in the same session. Preserved all
+owner mutation calls, guards, sessions and cleanup; updated only audit-specific
+controller call sites. No audit schema or owner file changes were made.
+
+Actual writes:
+The existing AdminController suspension, reactivation, moderator creation and
+administrator password reset routes write audits after successful owner mutations
+inside the same transaction. Planning-only provider/moderation services still do
+not write audits. Existing airline/hotel admin actions outside Task 8 require
+owner coordination for atomic audit coverage; implementation stopped at that
+ownership/interface boundary rather than changing Members 1-7 files.
+
+Validation:
+GEN-07 suites: 114 tests passed with offline infrastructure.
+ACC-14 regression suites: 76 tests passed.
+Focused no-emit GEN-07 and ACC-14 TypeScript checks passed.
+Production-wide check: 4 missing stripe/nodemailer module errors.
+Full repository check: those 4 plus 9 existing airline/hotel test typing errors.
+Rollback tests simulate transaction snapshots; real MongoDB behavior was not tested.
+No database, environment files, seeds, production bootstrap, commits or pushes.
+
+Compatibility/risk:
+Audit limit=10 remains valid; other limits are rejected to enforce GEN-05.
+Legacy action aliases remain readable; canonicalAction is available consistently.
+Historical account events without role/type evidence retain their original user
+classification. Metadata is allowlisted on read, not migrated or deleted in storage.
+============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: ACC-16 registered-user suspension/reactivation integration
+
+Prompt summary:
+Preserve uncommitted ACC-14 and GEN-07 work. Read official ACC-16 criteria and
+current merged source. Consolidate existing guarded status routes and traveler
+policy using Member 1 persistence/guards, with transactional audits. Validate
+roles, IDs and transitions, preserve bookings/content, update Swagger and add
+offline HTTP/regression tests. Change only Task 8 files and this log.
+
+How the output was used:
+Connected traveler requests on the existing shared status routes to the Task 8
+RegisteredUserStatusService, which validates role/status using projected reads
+in the caller transaction and delegates to existing UsersService status methods.
+Kept owner persistence, login restrictions, token revocation and role definitions
+unchanged. Retained moderator fallback on the same routes; added explicit rejection
+of administrator/unknown-role targets. Preserved one transactional GEN-07 audit,
+accurate target classification, error propagation and session-finally cleanup.
+Added validated path and actual response DTOs, Swagger, ACC-16 tests and a focused
+no-emit TypeScript config. Updated only the ACC-16 README section. Adapted the
+GEN-07 HTTP fixture with active transaction state and the traveler repeat 409.
+
+Public API behavior:
+Routes and success response message/userId/status are unchanged. Repeated/deleted
+traveler transitions now return 409 rather than the generic owner 400. Administrator
+and unknown-role targets return 403; suspended administrators are no longer
+reactivated through this shared route. Moderator handling remains unchanged.
+No booking cancellation, content hiding, provider or notification work was added.
+
+Validation:
+ACC-16: 88 tests passed. ACC-14 regression: 76 passed. GEN-07 regression: 114 passed.
+Focused ACC-16 TypeScript passed without emitting build artifacts.
+Full repository TypeScript: 4 missing stripe/nodemailer module errors plus 9
+existing airline/hotel test typing errors, outside Task 8.
+Tests exercise real controller/services/guards using in-memory infrastructure,
+Member 1 login restrictions, session revocation, failure propagation and simulated
+transaction rollback. Real MongoDB transactions, retries and persisted booking/
+content preservation remain live-verification needs. No shared database, secrets,
+environment files, seeds, production startup, commits or pushes were used.
+============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: ACC-07a administrator-assisted password reset integration
+
+Prompt summary:
+Preserve ACC-14, GEN-07 and ACC-16 changes. Read official ACC-07a criteria and
+current source. Consolidate the existing reset route and Task 8 eligibility
+planner, using Member 1 password generation/persistence, guards and forced-change
+behavior. Keep transactional audit and existing confidential administrator
+handoff. Add offline guarded HTTP/regression tests and change only Task 8 files.
+
+How the output was used:
+Replaced the obsolete password-input DTO with target-only policy/path DTOs;
+accepted active/suspended traveler, generic/hotel/airline moderator accounts.
+Added transactional role/status-only policy reads and delegated reset once to
+UsersService.adminResetPassword with the same session. Preserved generated
+password handoff, suspension, token revocation, forced-change state and one audit.
+Added no-store headers and a generic unexpected-transaction failure response
+without raw credential-bearing diagnostics. Updated Swagger without password
+examples, focused TypeScript configuration, tests and only the ACC-07a README
+section. No owner password generation, hashing, schemas or guards were changed.
+
+Validation:
+ACC-07a: 84 tests passed. ACC-14/ACC-16 regression: 164 passed.
+GEN-07 regression: 114 passed. Focused ACC-07a TypeScript passed without emission.
+Full repository TypeScript retains 4 missing stripe/nodemailer module errors and
+9 existing airline/hotel test typing errors.
+Offline tests use real controller/services/guards/bcrypt with in-memory models
+and transaction snapshots, including the real forced change-password route.
+No database, environment files, seeds, migrations, production startup or Git
+history operations were used. Actual MongoDB behavior remains unverified.
+
+Owner blocker and scope:
+Booking routes use JwtCookieAuthGuard, which lacks tokenVersion and
+mustChangePassword checks. The canonical guard flow is verified, but global
+old-JWT revocation and forced-change enforcement cannot be claimed until
+Member 1/booking owners fix that interface. Implementation stopped at that
+boundary; owner source was not edited.
+
+API behavior:
+PATCH route and success message/userId/temporaryPassword/mustChangePassword
+handoff remain unchanged, as does ignored-body behavior. Administrator/unknown
+roles now return 403 and deleted/unsupported states 409. Invalid IDs fail before
+opening a session. Unexpected failures use a generic password-safe 500 message.
+============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: ACC-13 administrator moderator creation integration
+
+Prompt summary:
+Preserve ACC-14, GEN-07, ACC-16 and ACC-07a. Read official ACC-13 and actual
+owner interfaces. Consolidate specialized-role validation with Member 1 creation;
+verify one correctly typed provider using safe exported lookups. Preserve one
+transactional audit and password-safe admin handoff. Stop at missing hotel
+assignment/provider interfaces; never implement another member's ownership logic.
+
+How the output was used:
+Reused the real CreateModeratorDto as the canonical contract, with the old pending
+import re-exporting it. Connected ModeratorCreationService to the guarded route,
+kept owner hashing/duplicate/account persistence, and imported AirlinesModule to
+use AirlinesService.findOne. Rechecked administrator state in the transaction,
+validated one airline ID and normalized it for existing assignedProviderId-based
+authorization. Preserved one MODERATOR_CREATED audit and safe creation response.
+Added password-safe Swagger, duplicate-index race mapping and generic unexpected
+errors. Hotel creation now stops before persistence because Hotel.moderatorId
+assignment lacks the necessary owner transaction interface. No hotel/airline
+ownership writes, schema changes or alternate assignment updater calls were added.
+
+Tests and preservation:
+ACC-13: 91 tests passed. ACC-14/ACC-16/ACC-07a regression: 248 passed.
+GEN-07 regression: 114 passed (453 total). Focused ACC-13 TypeScript passed.
+Full TypeScript retains 4 missing stripe/nodemailer errors plus 9 existing
+owner test typing errors. Regression HTTP fixtures gained offline airline module
+overrides; the audit creation success fixture uses the airline role. Prior
+production behavior outside ACC-13 was preserved; no owner files were edited.
+No shared database, secrets, environment files, seeds, migrations, production
+bootstrap or Git history operations were used. Rollback is simulated offline.
+
+Boundaries/API behavior:
+Airline creation, first password change and canonical assigned-airline access
+are exercised through real owner code with offline models. Airline existence
+lookup is not session-aware and does not lock against external provider deletion.
+Member 2 owns stronger provider lifecycle lookup guarantees. Hotel creation returns
+503 rather than claiming assignment from a User-only write; Members 1/3 must supply
+an agreed transaction-compatible hotel creation/assignment workflow. Member 1's
+alternate-cookie-guard forced-change/revocation gap remains outside Task 8.
+Successful airline request/response fields remain unchanged. Invalid or wrong-type
+airline IDs now fail with 404, duplicate races with 409, and unexpected diagnostics
+are replaced with safe generic errors. Admin-selected password is never echoed.
+============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Fady Maged
+Tool: ChatGPT / Codex
+Requirement: GEN-12 reference data integration
+
+Prompt summary:
+Preserve all previous Task 8 integrations. Read official GEN-12/PDF and current
+reference/airport/build code. Preserve official data/identifiers and Member 2
+ownership. Add safe reads/currency derivation, validated non-overwriting repeated
+seeding and an asset-packaging solution within Task 8 only. No database, secrets,
+seed execution or shared build configuration changes.
+
+How the output was used:
+Kept official JSON unchanged (verified against the local reference workbook).
+Added projected read-only countries/cities/attractions/currencies APIs with fixed
+10-row pagination and safe filters. Currency codes derive from country records.
+Changed seeding to validate/snapshot, preflight all identifier conflicts, skip
+existing exact records and insert missing records with $setOnInsert only.
+Separated seed model registration from Airport to avoid airport initialization.
+Added an explicit Task 8 asset packager, which validates and copies original JSON
+bytes beside the compiled loader without overwriting differing assets. No shared
+Nest CLI, package, app configuration or airport files were modified.
+
+Verification:
+GEN-12: 79 tests passed. Prior admin regressions: 339 passed; audit: 114 passed
+(532 total). Focused GEN-12 no-emit TypeScript passed. Full repository checking
+retains 4 missing stripe/nodemailer errors plus 9 owner test typing errors.
+The pure loader was actually compiled into a checked temporary directory and
+run successfully with packaged JSON from a separate working directory. This is
+not a full application build or database-connected seed run. Tests use offline
+models and mocked CLI preview dependencies; Member 2 tests were not modified/run.
+
+Approval and coordination:
+Future seeding requires leader approval of target DB/data/execution and verified
+unique indexes/serialized setup. Conflicting production records stop before
+record writes; later write failures may leave earlier missing inserts, so reruns
+skip exact records rather than overwriting. No atomic rollback is claimed.
+Explicit packaging remains a release step; automatic Nest/CI asset integration
+requires a coordinated shared configuration change. Member 2 owns airport setup;
+Members 2/3/6 must coordinate reference-ID consumption in their own features.
+No credentials, .env, shared MongoDB, seeds, migrations, production startup or
+Git history operations were accessed/executed. All earlier work was preserved.
+============================================================
+
+============================================================
+Task 8 integration: ACC-15 moderator/provider lifecycle (2026-11-16)
+
+Request and scope:
+Preserve all existing ACC-14, GEN-07, ACC-16, ACC-07a, ACC-13 and GEN-12
+uncommitted changes on feature/task-8-integration. Implement only safe Task 8
+ACC-15 orchestration using owner interfaces; do not edit Members 1-7.
+
+Investigation:
+Read official Final_ SP1_Reviewed_Requirements.xlsx ACC-15 and project sw.pdf.
+The mandatory criterion separates moderator account status from hotel/airline
+lifecycle, preserves Confirmed bookings, requires suspended-login restriction
+and affected-party in-app notifications. Inspected owner account, airline,
+hotel, booking and notification interfaces read-only.
+
+Implementation:
+Existing guarded PATCH admin/users/:id/suspend and /reactivate now route legacy,
+airline and hotel moderator targets through ModeratorProviderStatusService
+validation and unchanged UsersService status persistence. Active administrator,
+role/status and ID checks use projected transaction reads. The controller owns
+exactly one GEN-07 audit insert in the same session; audit failures abort the
+mutation. No provider/booking/content persistence is touched.
+
+After successful commit and session cleanup, invoke NotificationsService.create
+with fixed credential-free text and metadata. The owner interface has no session,
+idempotency or outbox/retry support. Moderator responses therefore add
+notification {status:created|failed|unavailable, transactional:false}. Created
+means saved in-app record, not read/device acknowledgement. Failures retain
+committed account+audit and return 200 with failed, never claim queued retry.
+Suspended recipients cannot read through active-account guards until reactivated.
+No raw notification error is logged/returned. Travelers keep their prior response.
+Repeated/deleted moderator transitions now return 409 (formerly owner 400);
+owner conditional-update rejection remains 400.
+
+Provider boundary:
+Provider operations remain blocked with 503 in the service, without HTTP mutation
+routes, writes, success audits or notifications. The provider policy remains pure.
+Member 2 needs a persisted airline lifecycle state and session-aware admin/CAS API
+plus search/booking enforcement. Member 3 needs inactive-inclusive admin hotel
+lookup and session-aware lifecycle/CAS API. Member 4 with provider owners must
+coordinate new booking/hold/confirmation races without changing Confirmed bookings.
+Member 5 needs reliable idempotent transaction/outbox/retry support and provider
+affected-recipient resolution. No owner schema/interface was invented or bypassed.
+
+Verification:
+ACC-15: 93 offline tests pass (unit and actual guarded HTTP).
+Previous ACC-14/ACC-16/ACC-07a/ACC-13: 339 pass; GEN-07: 114 pass;
+GEN-12: 79 pass. Total 625 passing tests. Existing HTTP regression fixtures
+override NotificationsModule so all persistence stays offline; the ACC-15 HTTP
+suite uses real UsersService, AuthService, audit and NotificationsService with
+in-memory model/session substitutes. Rollback tests verify orchestration, not
+MongoDB transaction isolation. No live durability/search/booking claims.
+Focused ACC-15 no-emit/no-incremental TypeScript passes. Full repository check
+still has the same 13 unrelated errors: 9 airline/hotel test typing failures and
+4 missing nodemailer/stripe module errors. No owner fixes attempted.
+Initial harness attempts required the existing Jest config and VM modules flag;
+three test assertions were corrected to the owner's uppercase notification enum.
+One regression command used a nonexistent validation spec name; rerunning the
+actual validate-reference-data.spec.ts passed all 36 tests.
+
+No .env, credentials, shared MongoDB, seeds, migrations, database-connected
+application startup or Git history operations were accessed/executed.
+Provider lifecycle and reliable notifications remain coordination dependencies;
+ACC-15 is partially integrated, not fully accepted. Stop after ACC-15.
+============================================================
+
+============================================================
+Task 8 integration: ACC-17 administrative booking inspection (2026-11-16)
+
+Scope:
+Continue on feature/task-8-integration, preserve all previous uncommitted Task 8
+changes. Inspect official ACC-17 and Member 4 read APIs before safe Task 8 edits.
+Do not implement a parallel booking repository or directly query owner models.
+
+Official requirement:
+Final_ SP1_Reviewed_Requirements.xlsx Mandatory ACC-17:
+"The system shall allow an admin to view a read-only list of all flight and hotel
+bookings (reference, user, provider, dates, amount, status), filterable by type,
+status and date range." Dependencies FLT-23 and HTL-17. ACC-11 permits admin-wide
+inspection; GEN-05 requires fixed 10-row pages.
+
+Investigation:
+Both booking modules export their owner services. listMine(userId,page) and
+getMine(userId,bookingId) invoke refreshUserBookings, updating expired holds and
+global completed-flight/stay status. Hotel canReview also refreshes status.
+listForFlight(flightId,page) is flight-scoped and restricts statuses/fields;
+listForHotel(hotelId,page) is hotel-scoped. None offers a side-effect-free global
+flight+hotel filtered/sorted/count/page operation. Both services start lifecycle
+workers in onModuleInit. No owner service or booking module was invoked/imported
+for production ACC-17 retrieval; no direct booking queries were implemented.
+
+Safe changes:
+GET /api/admin/bookings keeps existing canonical JWT/admin guards and now returns
+explicit 503 for valid requests instead of placeholder 200 with data:[].
+It shares query validation with the Task 8 service but deliberately does not call
+the service/reader until a safe owner contract is available. Invalid type/status/
+date/page/unsupported query keys return 400. Existing authentication session
+activity maintenance is preserved; no booking/audit/notification writes occur.
+
+Task 8's independent contract/mapping now uses real lowercase statuses
+pending_payment/confirmed/completed/expired/cancelled and fixed10 offset paging.
+Proposed date filters are inclusive travel-start (UTC outbound departure or hotel
+check-in calendar date); order is normalized start descending, type then ID
+ascending. These conventions need Member 4/leader agreement before activation.
+Flight projections preserve ordered outbound/return segments and their individual
+airlines, with distinct providers[] instead of an assumed singular airline.
+Hotel has one provider and no flight segments. Explicit nested allowlists exclude
+passengers, identity data, email, payment credentials and arbitrary owner fields.
+Reject malformed dates, amounts/currency, missing/duplicate providers, inconsistent
+segment dates/providers and unknown statuses. No mock reader was wired in production.
+README documents the exact proposed global read request/projection/count contract
+and missing Member 4 dependency; the contract is NOT claimed to be an existing API.
+
+Validation:
+ACC-17: 112 tests passed (76 independent unit/mapping tests; 36 actual guarded HTTP
+boundary tests). The HTTP suite retains the real unavailable reader binding,
+asserts no service/reader calls, forbids owner DB/audit/notification access, and
+tests 503 plus guards and query errors. Mapping tests explicitly use a mock reader;
+they do not verify actual booking retrieval or Mongo query filtering/sorting/count.
+All admin suites: 615 passed across 13 suites (includes ACC-17 and existing
+content-moderation planning tests). Audit regressions: 114 passed. Reference data:
+79 passed. Total 808 tests passed across 20 suites.
+All eight focused no-emit/no-incremental TypeScript checks passed: ACC-17, ACC-14,
+ACC-16, ACC-07a, ACC-13, ACC-15, GEN-07 and GEN-12. Full repository check still
+reports the same 13 unrelated errors: nine airline/hotel test typing errors and
+four unresolved stripe/nodemailer imports. No owner files were fixed.
+Two initial unit assertions needed alphabetical expected-key order correction
+after adding providers/segments; final tests all passed.
+
+Remaining blocker:
+Member 4 must provide an exported side-effect-free global readPage equivalent
+with type/status/date filters, bounded offset/limit10, stable global ordering,
+compatible matching total count and minimal account/provider/segment projections.
+Consumption must avoid unintended booking lifecycle-worker startup. Date/sort/
+historical missing-name/reference and eventual response conventions require
+coordination. Only then may Task 8 implement a thin adapter and activate the
+canonical HTTP/service flow with success Swagger and approved live read-only tests.
+
+Changed only Task 8 booking reader/service/DTO/unit test, admin controller and
+README, new ACC-17 HTTP spec and focused tsconfig, plus this AI log.
+Compared source hashes against the start-of-turn baseline: Members 1-7 unchanged.
+No credentials, .env, shared database, seeds, migrations, database-connected app
+startup or Git history operations were accessed/executed. Stop after ACC-17.
+============================================================
+
+============================================================
+Task 8 integration: GEN-10 administrative content moderation (2026-11-16)
+
+Scope:
+Continue only GEN-10 on feature/task-8-integration, preserving ALL previous
+ACC-14/GEN-07/ACC-16/ACC-07a/ACC-13/GEN-12/ACC-15/ACC-17 work. Modify Task 8
+and this log only, never Member 3/6/7 schemas/services/guards or persistence.
+
+Official sources:
+Read Mandatory GEN-10 and GEN-05 from Final_ SP1_Reviewed_Requirements.xlsx.
+GEN-10 requires open report listing/resolution by dismiss/hide/delete and direct
+post/comment/review/itinerary hide/delete; hidden content author/admin only.
+GEN-09 is its dependency. Project sw.pdf sections 6.6/6.7 confirm report review,
+moderation and auditability. PDF text extracted read-only from relevant streams.
+
+Owner investigation:
+BlogModule exports ReportsService, BlogService, CommentsService.
+ReportsService.findAll(QueryReportsDto) and findOne(id) are read-only.
+Owner findAll supports pending status/targetType/page/limit and count but sorts
+createdAt descending ONLY, without ID tie-break or snapshot count/page guarantee.
+ReportsService.resolve(id,adminId,action), BlogService.adminHidePost/adminDeletePost
+and CommentsService.adminHide/adminDelete lack shared ClientSession/CAS support.
+Post deletion cascades related reports/comments/likes/tags and deletes files;
+comment deletion/count update is separate. These cannot safely join GEN-07 audit
+atomicity, so none is invoked by Task 8 mutations.
+
+HotelsService is exported; getHotelReviews is provider-scoped and HotelReview has
+no administrative hidden state or moderation API. ItinerariesService is not
+exported and has owner-only/private and public-isPublic reads, without admin
+moderation state/contracts. No owner models are queried directly by Task 8.
+
+Integrated:
+New guarded GET /api/admin/reports -> ContentModerationService ->
+OwnerModerationReader -> actual exported ReportsService.findAll.
+Fixed10 pages, validated canonical status=open, post/comment content filters,
+pending->open mapping and real owner counts. Internal findReport uses findOne
+and maps dismissed/hidden/deleted->resolved. Owner fields map to safe IDs,
+reason (max500), canonical status and ISO creation time. Populated reporter is
+ID only; null when account no longer exists. No profile/content/media/credential
+fields leak. Review/itinerary report filters explicitly503; invalid inputs400.
+Read failures/malformed projections502 with generic redacted messages.
+Owner ordering is preserved and documented honestly: timestamp ties can reorder
+across pages; no fake local re-sort/stability claim or fetch-all workaround.
+
+Blocked:
+New guarded PATCH /api/admin/reports/:reportId/resolve (decision dismiss/hide/delete)
+and PATCH /api/admin/content/:contentType/:contentId (decision hide/delete).
+Valid open report actions and all direct content mutations return503 without owner
+writes, transaction start or audit success. Invalid inputs400, missing report404,
+resolved report409, owner read error502. Actor comes only from canonical guarded
+principal; body cannot replace IDs/state/actor. Pure plans remain planning-only.
+Existing GEN-07 account transactions are untouched and no misleading moderation
+audit is recorded. Report listing itself has no audit writes.
+
+Visibility/security dependencies:
+Public post queries hide hidden records; getPost permits only author for a hidden
+or draft record, with no admin exception and no optional JWT guard on public GET.
+Public comment listing excludes hidden comments/hidden parents, but lacks author/
+admin hidden-comment read path. Blog media URL route serves filenames without
+auth or content visibility check, so hiding does not revoke known image URLs.
+BlogAuthGuard only consumes existing request.user, not JWT verification itself.
+No complete visibility enforcement is claimed or owner auth restrictions bypassed.
+Member 1/7 must coordinate blog auth; Member 7 admin/media reads and atomic report/
+post/comment CAS/cascades; Member 3 review lifecycle/reads; Member 6 exported safe
+itinerary lifecycle/reads. Owners must include all model changes in one audit
+transaction and defer/recover irreversible media cleanup after commit.
+
+Tests:
+GEN-10: 139 tests pass across 3 suites, distinguishing original mock-only policy
+tests from real ReportsService read integration and actual guarded HTTP tests.
+Includes unauthorized roles/sessions, mapping/privacy/deleted reporters, pagination/
+filters/counts, owner failures, invalid/blocked actions, known visibility gaps,
+and verification that throwing transaction/audit doubles are NEVER invoked for
+blocked operations. No owner transaction/rollback support is falsely claimed.
+Owner persistence substitutes live only in a Task 8 helper under backend/test.
+Existing HTTP regression fixtures override BlogModule for fully offline isolation.
+All admin: 683 passed (15 suites). Audit: 114 passed (2 suites). Reference: 79
+passed (5 suites). Total 876 passed across22 suites. Focused GEN-10 plus all eight
+previous focused TypeScript checks passed, noEmit/no incremental artifacts.
+Full repository check retains13 unrelated errors:9 airline/hotel test typing,
+4 unresolved stripe/nodemailer imports. An initial focused test fixture enum
+widening error was corrected with a literal status annotation; final checks pass.
+git diff --check passed. Start-of-turn source hashes verify owner source unchanged.
+
+API/coordination:
+All 3 routes are new; existing endpoints/responses are preserved. Listing returns
+{items,total,page,pageSize:10,totalPages}; blocked writes advertise no success
+Swagger. Nullable reporter ID handles deleted populated accounts.
+GEN-10 remains partial pending transaction-compatible mutations, complete hidden
+visibility/media enforcement, deterministic ordering and agreed count consistency.
+Live query/populate/auth/transaction/media verification needs separately approved
+environment access. No credentials/.env/shared MongoDB, seeds, migrations,
+database-connected app startup, commits/pushes/merges/resets/switches occurred.
+Stop after GEN-10.
+============================================================

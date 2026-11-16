@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "admin.controller.ts",
+    "admin.module.ts",
+    "admin-password-reset.service.ts",
+    "admin-password-reset.service.spec.ts",
+    "admin-password-reset.http.spec.ts",
+    "dto/admin-password-reset.dto.ts"
+  ]
+}

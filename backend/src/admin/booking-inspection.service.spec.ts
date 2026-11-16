@@ -9,6 +9,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { User } from '../users/schemas/user.schema';
 import { UsersService } from '../users/users.service';
 import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
+import { FlightBookingStatus } from '../flight-bookings/schemas/flight-booking.schema';
+import { HotelBookingStatus } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { BookingInspectionService } from './booking-inspection.service';
 import {
   BOOKING_INSPECTION_READER,
@@ -27,8 +29,19 @@ const record = (type = InspectionBookingType.FLIGHT) => ({
   reference: 'REF-1',
   userId: 'user-1',
   userName: 'Account display name',
-  providerId: 'provider-1',
-  providerName: 'Provider display name',
+  providers: [{ id: 'provider-1', name: 'Provider display name' }],
+  ...(type === InspectionBookingType.FLIGHT
+    ? {
+        segments: [
+          {
+            flightId: 'flight-1',
+            providerId: 'provider-1',
+            startDate: '2026-11-13T10:00:00Z',
+            endDate: '2026-11-13T12:00:00Z',
+          },
+        ],
+      }
+    : {}),
   startDate:
     type === InspectionBookingType.FLIGHT
       ? '2026-11-13T10:00:00Z'
@@ -70,10 +83,20 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
           type: 'flight',
           reference: 'REF-1',
           user: { id: 'user-1', name: 'Account display name' },
-          provider: { id: 'provider-1', name: 'Provider display name' },
+          providers: [{ id: 'provider-1', name: 'Provider display name' }],
+          segments: [
+            {
+              flightId: 'flight-1',
+              provider: { id: 'provider-1', name: 'Provider display name' },
+              dates: {
+                start: '2026-11-13T10:00:00Z',
+                end: '2026-11-13T12:00:00Z',
+              },
+            },
+          ],
           dates: { start: '2026-11-13T10:00:00Z', end: '2026-11-13T12:00:00Z' },
           amount: { value: 100, currency: 'EGP' },
-          status: 'Confirmed',
+          status: 'confirmed',
         },
       ],
       total: 11,
@@ -87,14 +110,14 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
     const { reader, service } = setup();
     await service.listBookings({
       type: 'hotel',
-      status: 'Cancelled',
+      status: 'cancelled',
       from: '2026-11-01',
       to: '2026-11-13',
       page: '2',
     });
     expect(reader.readPage).toHaveBeenCalledWith({
       type: 'hotel',
-      status: 'Cancelled',
+      status: 'cancelled',
       from: '2026-11-01',
       to: '2026-11-13',
       offset: 10,
@@ -175,8 +198,9 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
       'amount',
       'dates',
       'id',
-      'provider',
+      'providers',
       'reference',
+      'segments',
       'status',
       'type',
       'user',
@@ -327,6 +351,184 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
     );
   });
 
+  it('matches both real owner lowercase status enums without importing their services', () => {
+    expect(Object.values(InspectionBookingStatus)).toEqual(
+      Object.values(FlightBookingStatus),
+    );
+    expect(Object.values(InspectionBookingStatus)).toEqual(
+      Object.values(HotelBookingStatus),
+    );
+  });
+
+  it.each(Object.values(InspectionBookingStatus))(
+    'maps persisted lowercase %s safely',
+    async (status) => {
+      const { reader, service } = setup();
+      reader.readPage.mockResolvedValueOnce({
+        items: [{ ...record(), status }],
+        total: 1,
+      });
+      expect((await service.listBookings()).items[0].status).toBe(status);
+    },
+  );
+
+  it('preserves different airlines and dates for outbound/return without leaking segment extras', async () => {
+    const { reader, service } = setup();
+    reader.readPage.mockResolvedValueOnce({
+      items: [
+        {
+          ...record(),
+          providers: [
+            {
+              id: 'provider-1',
+              name: 'Outbound airline',
+              secret: 'private-provider',
+            },
+            { id: 'provider-2', name: 'Return airline' },
+          ],
+          endDate: '2026-11-20T14:00:00Z',
+          segments: [
+            {
+              flightId: 'outbound',
+              providerId: 'provider-1',
+              startDate: '2026-11-13T10:00:00Z',
+              endDate: '2026-11-13T12:00:00Z',
+              passengers: ['private-passenger'],
+            },
+            {
+              flightId: 'return',
+              providerId: 'provider-2',
+              startDate: '2026-11-20T12:00:00Z',
+              endDate: '2026-11-20T14:00:00Z',
+              paymentId: 'private-payment',
+            },
+          ],
+        },
+      ],
+      total: 1,
+    });
+    const item = (await service.listBookings()).items[0];
+    expect(item.providers.map((p) => p.id)).toEqual([
+      'provider-1',
+      'provider-2',
+    ]);
+    expect(item.segments!.map((s) => s.provider.id)).toEqual([
+      'provider-1',
+      'provider-2',
+    ]);
+    expect(item.dates.end).toBe('2026-11-20T14:00:00Z');
+    expect(JSON.stringify(item)).not.toContain('private-');
+    expect(item).not.toHaveProperty('provider');
+  });
+
+  it('deduplicates nothing silently: a shared-airline return uses one provider and two segments', async () => {
+    const { reader, service } = setup();
+    const base = record();
+    reader.readPage.mockResolvedValueOnce({
+      items: [
+        {
+          ...base,
+          endDate: '2026-11-14T12:00:00Z',
+          segments: [
+            ...base.segments!,
+            {
+              flightId: 'return',
+              providerId: 'provider-1',
+              startDate: '2026-11-14T10:00:00Z',
+              endDate: '2026-11-14T12:00:00Z',
+            },
+          ],
+        },
+      ],
+      total: 1,
+    });
+    const item = (await service.listBookings()).items[0];
+    expect(item.providers).toHaveLength(1);
+    expect(item.segments).toHaveLength(2);
+  });
+
+  it.each([
+    { providers: [] },
+    { providers: [{ id: 'x', name: '' }] },
+    {
+      providers: [
+        { id: 'provider-1', name: 'A' },
+        { id: 'provider-1', name: 'B' },
+      ],
+    },
+    { segments: [] },
+    { segments: undefined },
+    {
+      segments: [
+        {
+          flightId: 'x',
+          providerId: 'missing',
+          startDate: '2026-11-13T10:00:00Z',
+          endDate: '2026-11-13T12:00:00Z',
+        },
+      ],
+    },
+    {
+      segments: [
+        {
+          flightId: 'x',
+          providerId: 'provider-1',
+          startDate: '2026-11-13',
+          endDate: '2026-11-13',
+        },
+      ],
+    },
+    { endDate: '2026-11-13T09:00:00Z' },
+    {
+      segments: [
+        {
+          flightId: 'x',
+          providerId: 'provider-1',
+          startDate: '2026-11-13T10:00:00Z',
+          endDate: '2026-11-13T11:00:00Z',
+        },
+      ],
+    },
+    { status: 'Confirmed' },
+  ])(
+    'rejects incomplete or incompatible normalized flight projections',
+    async (override) => {
+      const { reader, service } = setup();
+      reader.readPage.mockResolvedValueOnce({
+        items: [{ ...record(), ...override }],
+        total: 1,
+      });
+      await expect(service.listBookings()).rejects.toBeInstanceOf(
+        BadGatewayException,
+      );
+    },
+  );
+  it('requires exactly one hotel and omits flight segments for hotel responses', async () => {
+    const { reader, service } = setup();
+    reader.readPage.mockResolvedValueOnce({
+      items: [record(InspectionBookingType.HOTEL)],
+      total: 1,
+    });
+    expect((await service.listBookings()).items[0]).not.toHaveProperty(
+      'segments',
+    );
+    reader.readPage.mockResolvedValueOnce({
+      items: [
+        {
+          ...record(InspectionBookingType.HOTEL),
+          providers: [
+            { id: 'a', name: 'A' },
+            { id: 'b', name: 'B' },
+          ],
+        },
+      ],
+      total: 1,
+    });
+    await expect(service.listBookings()).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+  });
+
   it('compiles the blocked default adapter and safe Swagger models without exposing paths', async () => {
     const module = await Test.createTestingModule({ imports: [AdminModule] })
       .overrideProvider(UsersService)
@@ -364,8 +566,9 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
           'amount',
           'dates',
           'id',
-          'provider',
+          'providers',
           'reference',
+          'segments',
           'status',
           'type',
           'user',

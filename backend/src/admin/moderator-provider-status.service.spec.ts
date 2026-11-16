@@ -5,6 +5,9 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Connection } from 'mongoose';
+import type { ClientSession } from 'mongoose';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -46,17 +49,53 @@ function setup(status = UserStatus.ACTIVE) {
       .mockImplementation(async (id: string) =>
         id === actorId ? actor : moderator,
       ),
+    suspendUser: jest
+      .fn()
+      .mockResolvedValue({
+        message: 'User account suspended successfully',
+        userId: targetId,
+        status: UserStatus.SUSPENDED,
+      }),
+    reactivateUser: jest
+      .fn()
+      .mockResolvedValue({
+        message: 'User account reactivated successfully',
+        userId: targetId,
+        status: UserStatus.ACTIVE,
+      }),
     lockAccount: jest.fn(),
     resetFailedLoginAttempts: jest.fn(),
     createUser: jest.fn(),
   };
+  const notifications = { create: jest.fn().mockResolvedValue({}) };
+  const query = {
+    select: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockReturnThis(),
+    exec: jest.fn(),
+  };
+  const model = {
+    findById: jest.fn((id: string) => {
+      query.exec.mockResolvedValue(id === actorId ? actor : moderator);
+      return query;
+    }),
+  };
+  const connection = { model: jest.fn().mockReturnValue(model) };
+  const session = {
+    inTransaction: jest.fn().mockReturnValue(true),
+  } as unknown as ClientSession;
   return {
     service: new ModeratorProviderStatusService(
       users as unknown as UsersService,
+      connection as unknown as Connection,
+      notifications as unknown as NotificationsService,
     ),
     users,
     actor,
     moderator,
+    session,
+    query,
+    notifications,
   };
 }
 
@@ -97,7 +136,7 @@ describe('ACC-15 moderator status boundary (offline)', () => {
   );
 
   it.each(['suspendModerator', 'reactivateModerator'] as const)(
-    '%s never writes or reports a successful audit/notification',
+    '%s requires an active transaction before persistence',
     async (method) => {
       const status =
         method === 'suspendModerator'
@@ -106,7 +145,7 @@ describe('ACC-15 moderator status boundary (offline)', () => {
       const { service, moderator, users } = setup(status);
       await expect(
         service[method](actorId, { targetId }),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(moderator.status).toBe(status);
       expect(users.lockAccount).not.toHaveBeenCalled();
       expect(users.createUser).not.toHaveBeenCalled();
@@ -183,6 +222,83 @@ describe('ACC-15 moderator status boundary (offline)', () => {
       ).rejects.toBeInstanceOf(ConflictException);
     },
   );
+});
+
+describe('ACC-15 moderator owner delegation and post-commit notification receipts', () => {
+  it.each([
+    UserRole.MODERATOR,
+    UserRole.AIRLINE_MODERATOR,
+    UserRole.HOTEL_MODERATOR,
+  ])('supports %s for both owner status methods', async (role) => {
+    const { service, moderator, users, session, query, notifications } =
+      setup();
+    moderator.role = role;
+    await service.suspendModerator(actorId, { targetId }, session);
+    expect(users.suspendUser).toHaveBeenCalledWith(targetId, session);
+    moderator.status = UserStatus.SUSPENDED;
+    await service.reactivateModerator(actorId, { targetId }, session);
+    expect(users.reactivateUser).toHaveBeenCalledWith(targetId, session);
+    expect(query.select).toHaveBeenCalledWith({ role: 1, status: 1 });
+    expect(query.session).toHaveBeenCalledWith(session);
+    expect(notifications.create).not.toHaveBeenCalled(); // No notification inside the transaction.
+  });
+  it('rejects an inactive transaction without persisting', async () => {
+    const { service, session, users } = setup();
+    jest.mocked(session.inTransaction).mockReturnValue(false);
+    await expect(
+      service.suspendModerator(actorId, { targetId }, session),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.suspendUser).not.toHaveBeenCalled();
+  });
+  it('creates an in-app notification only when explicitly invoked after commit', async () => {
+    const { service, notifications } = setup();
+    expect(
+      await service.notifyModeratorStatusChange(targetId, UserStatus.SUSPENDED),
+    ).toEqual({ status: 'created', transactional: false });
+    expect(notifications.create).toHaveBeenCalledWith(
+      targetId,
+      'ACCOUNT_SUSPENSION',
+      'Moderator account suspended',
+      expect.any(String),
+      { accountId: targetId, action: 'suspend', status: 'suspended' },
+    );
+    expect(notifications.create.mock.calls[0]).toHaveLength(5);
+    expect(
+      await service.notifyModeratorStatusChange(targetId, UserStatus.ACTIVE),
+    ).toEqual({ status: 'created', transactional: false });
+    expect(notifications.create.mock.calls[1][1]).toBe('GENERAL');
+  });
+  it('reports notification failure without claiming rollback or a queued retry', async () => {
+    const { service, notifications } = setup();
+    notifications.create.mockRejectedValueOnce(
+      new Error('private-driver-value'),
+    );
+    const result = await service.notifyModeratorStatusChange(
+      targetId,
+      UserStatus.SUSPENDED,
+    );
+    expect(result).toEqual({ status: 'failed', transactional: false });
+    expect(JSON.stringify(result)).not.toContain('private-driver-value');
+  });
+  it('reports missing notification infrastructure as unavailable', async () => {
+    const { users } = setup();
+    const service = new ModeratorProviderStatusService(
+      users as unknown as UsersService,
+    );
+    expect(
+      await service.notifyModeratorStatusChange(targetId, UserStatus.ACTIVE),
+    ).toEqual({ status: 'unavailable', transactional: false });
+  });
+  it('rejects malformed committed-event inputs', async () => {
+    const { service, notifications } = setup();
+    await expect(
+      service.notifyModeratorStatusChange('bad', UserStatus.ACTIVE),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.notifyModeratorStatusChange(targetId, UserStatus.DELETED),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('ACC-15 provider transition policy (pure, trusted snapshots only)', () => {

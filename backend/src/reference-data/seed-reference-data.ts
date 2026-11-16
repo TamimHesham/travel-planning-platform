@@ -18,9 +18,15 @@ export async function main() {
   const { NestFactory } = await import('@nestjs/core');
   const { Module } = await import('@nestjs/common');
   const { ConfigModule, ConfigService } = await import('@nestjs/config');
-  const { MongooseModule } = await import('@nestjs/mongoose');
-  const { ReferenceDataModule } =
-    require('./reference-data.module') as typeof import('./reference-data.module');
+  const { MongooseModule, getModelToken } = await import('@nestjs/mongoose');
+  // Register ONLY Task 8 schemas. Importing the shared ReferenceDataModule here
+  // would also initialize Member 2's Airport model/collection/indexes.
+  const { Country, CountrySchema } =
+    require('./schemas/country.schema') as typeof import('./schemas/country.schema');
+  const { City, CitySchema } =
+    require('./schemas/city.schema') as typeof import('./schemas/city.schema');
+  const { Attraction, AttractionSchema } =
+    require('./schemas/attraction.schema') as typeof import('./schemas/attraction.schema');
   const { ReferenceDataService } =
     require('./reference-data.service') as typeof import('./reference-data.service');
   @Module({
@@ -32,7 +38,16 @@ export async function main() {
           uri: config.getOrThrow<string>('MONGODB_URI'),
         }),
       }),
-      ReferenceDataModule,
+      MongooseModule.forFeature([
+        { name: Country.name, schema: CountrySchema },
+        { name: City.name, schema: CitySchema },
+        { name: Attraction.name, schema: AttractionSchema },
+      ]),
+    ],
+    providers: [
+      ReferenceDataService,
+      // Required constructor token, never used by seed(). No Airport model.
+      { provide: getModelToken('Airport'), useValue: Object.freeze({}) },
     ],
   })
   class ReferenceSeedModule {}

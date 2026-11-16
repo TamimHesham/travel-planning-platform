@@ -5,11 +5,15 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  Optional,
 } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
 import { isMongoId, validateSync } from 'class-validator';
 import { UsersService } from '../users/users.service';
-import { UserRole, UserStatus } from '../users/schemas/user.schema';
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import {
   AuditAction,
   AuditTargetType,
@@ -27,7 +31,26 @@ export interface RegisteredUserStatusPlan {
 
 @Injectable()
 export class RegisteredUserStatusService {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    @Optional() @InjectConnection() private readonly connection?: Connection,
+  ) {}
+
+  private async readAccount(id: string, session?: ClientSession) {
+    if (!session) return this.users.findById(id);
+    if (!this.connection) {
+      throw new ServiceUnavailableException(
+        'Transactional account reads are unavailable',
+      );
+    }
+    return this.connection
+      .model<User>(User.name)
+      .findById(id)
+      .select({ role: 1, status: 1 })
+      .session(session)
+      .lean()
+      .exec();
+  }
 
   // ACC-16: Internal read-only planning. actorId must come from Member 1's
   // authenticated principal, never a request body. This check reuses owner
@@ -36,6 +59,7 @@ export class RegisteredUserStatusService {
     actorId: unknown,
     input: unknown,
     action: unknown,
+    session?: ClientSession,
   ): Promise<RegisteredUserStatusPlan> {
     if (typeof actorId !== 'string' || !isMongoId(actorId)) {
       throw new ForbiddenException(
@@ -63,7 +87,7 @@ export class RegisteredUserStatusService {
         fields: errors.map((error) => error.property),
       });
     }
-    const administrator = await this.users.findById(actorId);
+    const administrator = await this.readAccount(actorId, session);
     if (
       !administrator ||
       administrator.role !== UserRole.ADMIN ||
@@ -73,7 +97,7 @@ export class RegisteredUserStatusService {
         'An authenticated active administrator is required',
       );
     }
-    const target = await this.users.findById(dto.targetId);
+    const target = await this.readAccount(dto.targetId, session);
     if (!target) throw new NotFoundException('Registered user not found');
     // ACC-16 handles registered travelers, not admins or ACC-15 moderators.
     if (target.role !== UserRole.TRAVELER) {
@@ -103,21 +127,44 @@ export class RegisteredUserStatusService {
     };
   }
 
-  async suspendUser(actorId: unknown, input: unknown): Promise<never> {
-    await this.prepareUserStatusChange(actorId, input, AuditAction.SUSPEND);
-    this.persistenceBlocked();
-  }
-
-  async reactivateUser(actorId: unknown, input: unknown): Promise<never> {
-    await this.prepareUserStatusChange(actorId, input, AuditAction.REACTIVATE);
-    this.persistenceBlocked();
-  }
-
-  private persistenceBlocked(): never {
-    // Do not write the User model directly, use login-lockout APIs as suspension,
-    // or record a successful audit event for an operation that never persisted.
-    throw new ServiceUnavailableException(
-      'ACC-16 status persistence and audit recording are blocked pending Member 1 account-status integration',
+  async suspendUser(actorId: unknown, input: unknown, session?: ClientSession) {
+    const plan = await this.prepareUserStatusChange(
+      actorId,
+      input,
+      AuditAction.SUSPEND,
+      session,
     );
+    this.requireTransaction(session);
+    return this.users.suspendUser(plan.targetId, session);
+  }
+
+  async reactivateUser(
+    actorId: unknown,
+    input: unknown,
+    session?: ClientSession,
+  ) {
+    const plan = await this.prepareUserStatusChange(
+      actorId,
+      input,
+      AuditAction.REACTIVATE,
+      session,
+    );
+    this.requireTransaction(session);
+    return this.users.reactivateUser(plan.targetId, session);
+  }
+
+  private requireTransaction(
+    session: ClientSession | undefined,
+  ): asserts session is ClientSession {
+    if (!session)
+      throw new BadRequestException(
+        'Account status execution requires the caller transaction session',
+      );
+    // Controller owns withTransaction and the audit insert. Do not duplicate
+    // account writes, session revocation, login restrictions or audit events here.
+    if (!session.inTransaction())
+      throw new BadRequestException(
+        'An active account mutation transaction is required',
+      );
   }
 }

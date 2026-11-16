@@ -29,15 +29,33 @@ export class ProviderTargetDto {
   providerId: string;
 }
 
-// Future success models only; blocked service methods never return these.
+// Actual shared account-route response for moderator targets. Notifications
+// are attempted after commit; receipt never claims atomic delivery or retry.
+export class ModeratorNotificationReceiptDto {
+  @ApiProperty({
+    enum: ['created', 'failed', 'unavailable'],
+    description:
+      'created means persisted in-app record, not read/delivery acknowledgement; failed/unavailable has no queued retry',
+  })
+  status: 'created' | 'failed' | 'unavailable';
+  @ApiProperty({ enum: [false] }) transactional: false;
+}
+
 export class ModeratorStatusResponseDto {
   @ApiProperty()
-  id: string;
+  message: string;
+
+  @ApiProperty()
+  userId: string;
 
   @ApiProperty({ enum: [UserStatus.ACTIVE, UserStatus.SUSPENDED] })
   status: UserStatus.ACTIVE | UserStatus.SUSPENDED;
+
+  @ApiProperty({ type: ModeratorNotificationReceiptDto })
+  notification: ModeratorNotificationReceiptDto;
 }
 
+// Planning-only model; provider lifecycle persistence remains blocked.
 export class ProviderStatusResponseDto extends ProviderTargetDto {
   @ApiProperty({
     description:

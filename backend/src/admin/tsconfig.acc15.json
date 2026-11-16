@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "admin.controller.ts",
+    "admin.module.ts",
+    "moderator-provider-status.service.ts",
+    "moderator-provider-status.service.spec.ts",
+    "moderator-provider-status.http.spec.ts",
+    "dto/moderator-provider-status.dto.ts"
+  ]
+}

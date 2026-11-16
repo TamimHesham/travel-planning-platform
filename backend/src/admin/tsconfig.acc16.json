@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "admin.controller.ts",
+    "admin.module.ts",
+    "registered-user-status.service.ts",
+    "registered-user-status.service.spec.ts",
+    "registered-user-status.http.spec.ts",
+    "dto/registered-user-status.dto.ts"
+  ]
+}

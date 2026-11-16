@@ -1,11 +1,14 @@
+import { BlogModule } from '../blog/blog.module';
+import { OwnerModerationReader } from './content-moderation.owner-reader';
+import { ContentModerationController } from './content-moderation.controller';
 import { AuthModule } from '../auth/auth.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
-import { MongooseModule } from '@nestjs/mongoose';
-import { User, UserSchema } from '../users/schemas/user.schema';
 import { UsersModule } from '../users/users.module';
+import { AirlinesModule } from '../airlines/airlines.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ModeratorCreationService } from './moderator-creation.service';
 import { RegisteredUserStatusService } from './registered-user-status.service';
 import { ModeratorProviderStatusService } from './moderator-provider-status.service';
@@ -14,7 +17,6 @@ import { BookingInspectionService } from './booking-inspection.service';
 import { ContentModerationService } from './content-moderation.service';
 import {
   MODERATION_READER,
-  UnavailableModerationReader,
 } from './content-moderation.reader';
 import {
   BOOKING_INSPECTION_READER,
@@ -22,14 +24,16 @@ import {
 } from './booking-inspection.reader';
 
 @Module({
-  // ACC-14: Reuse the owner's existing schema. No new account schema or writes.
+  // ACC-14 delegates to UsersModule; no duplicate User model/query registration.
   imports: [
-    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     UsersModule,
+    BlogModule,
+    AirlinesModule,
+    NotificationsModule,
     AuthModule,
     AuditLogsModule,
   ],
-  controllers: [AdminController],
+  controllers: [AdminController, ContentModerationController],
   providers: [
     AdminService,
     ModeratorCreationService,
@@ -38,7 +42,7 @@ import {
     AdminPasswordResetService,
     BookingInspectionService,
     ContentModerationService,
-    { provide: MODERATION_READER, useClass: UnavailableModerationReader },
+    { provide: MODERATION_READER, useClass: OwnerModerationReader },
     {
       provide: BOOKING_INSPECTION_READER,
       useClass: UnavailableBookingInspectionReader,

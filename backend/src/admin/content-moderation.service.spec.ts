@@ -75,7 +75,7 @@ function setup(type = ModeratedContentType.POST) {
 }
 
 describe('GEN-10 open report listing (offline)', () => {
-  it('defaults to open reports, fixed pages of 10 and stable newest-first sort', async () => {
+  it('defaults to open reports, fixed pages of 10 and owner newest-first ordering', async () => {
     const { service, reader, report } = setup();
     expect(await service.listReports(actorId)).toEqual({
       items: [report],
@@ -88,10 +88,7 @@ describe('GEN-10 open report listing (offline)', () => {
       status: 'open',
       offset: 0,
       limit: 10,
-      sort: [
-        ['createdAt', 'desc'],
-        ['id', 'desc'],
-      ],
+      sort: [['createdAt', 'desc']],
     });
   });
   it.each(Object.values(ModeratedContentType))(
@@ -108,10 +105,7 @@ describe('GEN-10 open report listing (offline)', () => {
         status: 'open',
         offset: 10,
         limit: 10,
-        sort: [
-          ['createdAt', 'desc'],
-          ['id', 'desc'],
-        ],
+        sort: [['createdAt', 'desc']],
       });
       expect(reader.findContent).not.toHaveBeenCalled();
     },
@@ -479,7 +473,7 @@ describe('GEN-10 authorization assumptions and dependency errors', () => {
       await expect(promise).rejects.toThrow('Moderation owner read failed');
     },
   );
-  it('compiles missing-dependency defaults and Swagger models without HTTP paths', async () => {
+  it('keeps the legacy planning-only fixture blocked; real production wiring is tested separately', async () => {
     const { users } = setup();
     const module = await Test.createTestingModule({ imports: [AdminModule] })
       .overrideProvider(UsersService)

@@ -12,7 +12,7 @@ export interface ModerationReportSnapshot {
   contentType: ModeratedContentType;
   contentId: string;
   reason: string;
-  reporterId: string;
+  reporterId: string | null;
   status: ModerationReportStatus;
   createdAt: string;
 }
@@ -22,12 +22,14 @@ export interface ModerationContentSnapshot {
   authorId: string;
   state: ModerationContentState;
 }
+// Owner report listing currently supplies createdAt descending only. No stable
+// ID tie-break across pages can be claimed until Member 7 adds it.
 export interface OpenReportReadRequest {
   status: ModerationReportStatus.OPEN;
   contentType?: ModeratedContentType;
   offset: number;
   limit: 10;
-  sort: readonly [readonly ['createdAt', 'desc'], readonly ['id', 'desc']];
+  sort: readonly [readonly ['createdAt', 'desc']];
 }
 export interface ModerationReader {
   listOpenReports(

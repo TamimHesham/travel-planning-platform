@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "audit-logs.service.ts",
+    "audit-logs.service.spec.ts",
+    "audit-logs.http.spec.ts",
+    "audit-logs.controller.ts",
+    "audit-logs.module.ts",
+    "dto/audit-log.dto.ts",
+    "schemas/audit-log.schema.ts",
+    "../admin/admin.controller.ts",
+    "../admin/admin.module.ts"
+  ]
+}
