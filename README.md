@@ -144,3 +144,18 @@ Manual API checks passed for:
 
 Audit transaction rollback still requires explicit failure-path verification.
 Email-based recovery is optional and is not complete.
+
+## Task 8 integration checkpoint
+
+Existing admin endpoints remain active. Task 8 planning services are retained;
+their blocked operations and booking/moderation adapters still need integration.
+The pending moderator DTO is separate from the live moderator API contract.
+
+Task 8 offline tests use their dedicated Jest configs under:
+- src/reference-data/jest.config.cjs
+- src/audit-logs/jest.config.cjs
+- src/admin/jest.config.cjs
+
+All 464 selected tests passed. Production startup, live database workflows
+and historical audit filtering across both storage formats remain to verify.
+Reference-data seeding was not executed during conflict resolution.

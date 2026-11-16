@@ -21,9 +21,9 @@ Prompt descriptions summarize the main requests made during multi-turn conversat
 
 AI-generated suggestions were reviewed, adapted where necessary, and tested before integration.
 
-============================================================
+=====================================================
 ENTRY 01 — PROJECT ANALYSIS AND TASK DISTRIBUTION
-=================================================
+==========================================
 
 Date: October 29, 2026
 
@@ -51,9 +51,9 @@ Task 1 was assigned to Tameem Hesham, covering authentication, accounts, and use
 
 The proposed organization was used as the basis for the initial repository setup.
 
-============================================================
+=====================================================
 ENTRY 02 — GITHUB REPOSITORY SETUP
-==================================
+===========================
 
 Date: October 29 – November 4, 2026
 
@@ -93,9 +93,9 @@ feature/ACC-01-authentication
 
 Team invitations were deferred until teammates' GitHub usernames became available.
 
-============================================================
+=====================================================
 ENTRY 03 — NESTJS BACKEND INITIALIZATION
-========================================
+=================================
 
 Date: October 29 – November 4, 2026
 
@@ -156,9 +156,9 @@ Dependencies were installed for:
 
 The backend was compiled and tested successfully.
 
-============================================================
+=====================================================
 ENTRY 04 — ENVIRONMENT CONFIGURATION AND SECURITY
-=================================================
+==========================================
 
 Date: November 4, 2026
 
@@ -198,9 +198,9 @@ The command git check-ignore backend/.env was used to verify that the environmen
 
 No database passwords or authentication secrets were shared with the AI tool.
 
-============================================================
+=====================================================
 ENTRY 05 — MONGODB ATLAS CONFIGURATION
-======================================
+===============================
 
 Date: November 4, 2026
 
@@ -247,9 +247,9 @@ MongoDB connection settings were loaded from environment variables.
 
 The application was configured to establish its MongoDB connection during startup.
 
-============================================================
+=====================================================
 ENTRY 06 — NESTJS STARTUP AND MONGODB DNS DEBUGGING
-===================================================
+============================================
 
 Date: November 4, 2026
 
@@ -308,9 +308,9 @@ Note:
 
 The DNS configuration was introduced as a development workaround and should be reviewed before production deployment.
 
-============================================================
+=====================================================
 ENTRY 07 — USER SCHEMA DESIGN
-=============================
+======================
 
 Date: November 4, 2026
 
@@ -371,9 +371,9 @@ Automatic timestamps were enabled.
 
 Password hashing, validation, and login lockout behavior were identified as functionality to implement in subsequent development steps.
 
-============================================================
+=====================================================
 ENTRY 08 — USER MODEL REGISTRATION
-==================================
+===========================
 
 Date: November 4, 2026
 
@@ -404,7 +404,7 @@ UsersService was exported from UsersModule.
 
 This prepared the application for subsequent implementation of user creation, retrieval, registration, and authentication functionality.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -417,7 +417,7 @@ Reviewed the existing NestJS project structure and implemented the Member 3 hote
 
 The existing hotel-booking module is owned by Member 4. Reservation listings and reservation-level overlap protection were left for integration with Member 4's booking schema and service rather than introducing a duplicate booking model.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -428,7 +428,7 @@ Log this chat in `AI_PROMPTS.txt` using the required prompt-log format, includin
 How the output was used:
 Updated this file with dated entries recording the Member 3 implementation request, related requirement, and a summary of how the AI-assisted output was applied and integrated.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -439,7 +439,7 @@ Tell me what is finished and what still needs work so I can do it, and don't for
 How the output was used:
 Reviewed the current Member 3 hotel implementation and validation status, then summarized completed work and remaining tasks, including integration with Member 4's hotel bookings, Swagger/API testing, and resolving the existing TypeScript 7 build and Jest configuration incompatibility.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -450,7 +450,7 @@ Help me resolve the existing TypeScript 7 build and Jest configuration incompati
 How the output was used:
 Changed the backend TypeScript dependency to the supported TypeScript 6 range, set an explicit TypeScript rootDir, and configured Jest and ts-jest to run the ESM-only NestJS testing packages. The Nest build, backend lint, and unit tests passed. The end-to-end test could not complete because MongoDB Atlas DNS/database connection was unavailable in the test environment.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -461,7 +461,7 @@ Try to connect to the MongoDB database; it is working now in my browser.
 How the output was used:
 Compared DNS SRV resolution using the system resolver and the configured public DNS resolver, then updated the e2e test to use the same DNS workaround as the application and verify the actual Mongoose connection state. The MongoDB Atlas connection e2e test passed.
 
-================================================
+=========================================
 Date: 2026-11-09
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -472,7 +472,7 @@ Help me test hotel search, availability, overlapping blocked dates, and moderato
 How the output was used:
 Added hotel service tests for search filters and pagination, date-based search availability, available-room filtering, blocked-period overlap conflicts, and rejecting a moderator's edit to a hotel assigned to another moderator. Fixed the Jest ESM test's explicit jest-helper import. All 9 unit tests passed.
 
-================================================
+=========================================
 Date: 2026-11-10
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -483,7 +483,7 @@ Help me implement the missing parts of the hotel requirements in the reviewed re
 How the output was used:
 Updated the hotel and room schemas to match individually bookable rooms with unique room numbers, bed counts, occupancy, and positive nightly prices. Added hotel photos and rating summary fields, hotel cancellation tiers, non-overlapping room bookable periods, date/guest/room-aware hotel search, combined room occupancy checks, average-rating and price filtering/sorting, total-stay room prices, and a paginated hotel-review read endpoint/schema. Updated hotel API documentation and tests. The spreadsheet-required booking-aware block/deactivation protection, booked-room status, moderator reservation listing, and review submission tied to completed reservations remain pending integration with Member 4's booking schema/service.
 
-================================================
+=========================================
 Date: 2026-11-11
 Student: Abdelrahman El Zaghal
 Tool: ChatGPT
@@ -494,9 +494,9 @@ Do all the missing work for Member 3 that can be completed while Member 4 finish
 How the output was used:
 Reviewed the current hotel module and requirement gaps. Confirmed the independent Member 3 hotel features are implemented and clarified that reservation-aware availability, booked-room status, reservation listings, and reservation-verified review create/edit/delete require Member 4's booking schema/service. Corrected the hotel API authentication documentation.
 
-============================================================
+=====================================================
 CURRENT DEVELOPMENT STATUS
-==========================
+===================
 
 As of November 4, 2026:
 
@@ -527,9 +527,9 @@ Next Planned Implementation:
 * Authorization and role-based access control
 * Authentication testing and Swagger documentation
 
-============================================================
+=====================================================
 AI USAGE DECLARATION
-====================
+=============
 
 ChatGPT was used as a development assistant for project planning, repository organization, backend configuration, code generation, technical explanations, and debugging.
 
@@ -539,9 +539,9 @@ AI assistance does not replace the student's responsibility to understand, verif
 
 This document will be updated as development progresses.
 
-============================================================
+=====================================================
 ENTRY 03 — TASK 4 FLIGHT AND HOTEL BOOKING SYSTEMS
-=================================================
+==========================================
 
 Date: November 10–12, 2026
 
@@ -569,11 +569,647 @@ Verification:
 
 `npm run build` and the focused Oxlint check passed after the requirements-based rework. Two temporary in-memory integration checks passed for round-trip flight hold/payment confirmation and multi-night hotel hold/overlap prevention; the temporary test harness was removed after execution. No MongoDB Atlas, Stripe webhook, or live Swagger integration test has been run. Task 2, 3, and 5 provider/payment modules in this checkout are still placeholders, so those checks require their implementations to be merged.
 
-============================================================
+=====================================================
 END OF INITIAL DOCUMENTATION
-============================
+=====================
 
-============================================================
+=====================================================
+Date: 2026-11-12
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: GEN-12
+
+Prompts / chronological contribution:
+- Review existing Task 8 reference-data work without editing files or accessing
+  the shared database; identify validation gaps and cross-member dependencies.
+- Member 2 confirmed ownership of Airport fields iataCode, name, city, country,
+  timeZone and their airport mapper/idempotent seed command. Remove Task 8's
+  competing airport schema, registration and writes; preserve official sources.
+- Approved implementation ONLY for GEN-12 cleanup: validate countries, cities
+  and attractions, add offline tests, update this log, and report actual results.
+  Do not change other members' code, access the shared database, execute seeds
+  with --execute, or commit/push/merge/reset.
+
+Authoritative documents reviewed read-only:
+- Final_ SP1_Reviewed_Requirements.xlsx, Mandatory GEN-12.
+- Mock Data.xlsx: Countries.csv, Cities.csv, Attractions.csv and Airports.csv.
+- project sw.pdf, including sections 5.1 and 11.1.
+GEN-12 names airports, cities, countries and supported currencies. PDF section
+5.1 requires attractions too and defines supported currencies as the codes in
+Countries.csv. Original workbook airport records were retained unchanged.
+
+How the output was used:
+- Confirmed airport schema dependencies are confined to Task 8 before deleting
+  its local schema; removed model registration, injection, airport seed input,
+  airport upserts and airport output counts.
+- Added shared runtime checks for unknown input, dataset/record shapes, required
+  trimmed strings, duplicate identifiers, uppercase country/currency formats,
+  country-city and city-attraction relationships, and explicit airport rejection.
+- Validation runs before service writes and before CLI database initialization.
+  Preview loads no Nest/Mongoose or environment configuration.
+- Added mocked offline service/module, validator and CLI preview tests plus a
+  Task 8-only Jest config; did not alter shared Jest/TypeScript configuration.
+- Retained existing non-airport upsert behavior and added runValidators.
+  Existing records can still be updated, and partial writes remain possible;
+  executing against any shared database requires separate explicit approval.
+- No administration, moderation, audit logging or other requirement implemented.
+- No credentials or environment files were read or logged.
+
+Verification results are recorded below after final checks.
+=====================================================
+GEN-12 final offline verification (2026-11-12):
+- Backend TypeScript: tsc --project tsconfig.build.json --noEmit --incremental false passed.
+- Full TypeScript including tests/config: tsc --project tsconfig.json --noEmit
+  --incremental false --rootDir . passed.
+- Task 8 suite: node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/reference-data/jest.config.cjs --runInBand --no-cache
+  passed: 3 suites, 42 tests. Node prints its experimental VM Modules warning.
+- Default shared Jest command failed before tests with TypeScript TS5011
+  (rootDir configuration); shared configuration left unchanged.
+- Initial Task 8 Jest attempt without the VM flag passed 27 validator tests
+  but failed loading Nest ESM in the service suite. Correct invocation above
+  resolves that issue without modifying shared files or dependencies.
+- Standalone validator passed; default seed preview passed with 8 countries,
+  8 cities and 8 attractions. No --execute command was used.
+- All fields in all 24 non-airport seed records match Mock Data.xlsx exactly.
+- SHA256 hashes of both original workbooks and project sw.pdf were unchanged.
+- git diff --check passed; Git reported only line-ending notices.
+- Existing backend/tsconfig.build.tsbuildinfo modification predated this work;
+  compilation used noEmit/incremental false and that file was not edited.
+- No shared MongoDB connection, database changes, environment-file access,
+  commits, pushes, merges, resets or other requirement implementation occurred.
+
+Remaining GEN-12 issues:
+- Member 2's airport schema/mapper/seed:airports command are still absent locally.
+- Actual database execution, indexes, idempotency and persisted relationships
+  are unverified; any shared database access requires separate explicit approval.
+- Non-airport upserts retain overwrite behavior, sequential writes can partially
+  complete, and returned counts describe inputs rather than actual modifications.
+- Dist-only seeder packaging is unverified: Nest asset copying is not configured
+  for the JSON file. Verified CLI usage is via ts-node against source files.
+- Supported currencies are represented by Countries.csv currency fields, as
+  specified by PDF section 5.1; no separate currency collection was introduced.
+=====================================================
+=====================================================
+Date: 2026-11-12
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: GEN-07 (GEN-05 pagination)
+
+Material prompt:
+"Continue my existing Task 8 work ... implement GEN-07: Administrative Audit
+Logging." Read the exact official acceptance criteria first. Work only on
+Task 8, do not implement Members 1-7's functionality. If Member 1's guards
+are missing, do not create authentication or expose an unsecured endpoint.
+Add validation, filtering, pagination, offline tests and appropriate Swagger
+documentation. Do not access the shared database or environment credentials,
+or commit/push/merge/reset. Finish GEN-07 only and report dependencies.
+
+How the output was used:
+- Read Mandatory GEN-07 and its ACC-15, ACC-16 and GEN-10 dependencies from
+  Final_ SP1_Reviewed_Requirements.xlsx. GEN-07 requires an audit log of admin
+  actions (suspensions, deletions); GEN-05 fixes list pages at 10.
+- Confirmed audit module and admin handlers were scaffolds and Member 1's
+  authentication/admin guards were absent locally.
+- Created Task 8 audit_logs schema with immutable actor ID, action, target
+  type/ID and server creation time, plus indexes. No arbitrary metadata,
+  request bodies, credentials or tokens are accepted or stored.
+- Implemented validated internal recording and filtered listing services.
+  Filters cover actor, action, target type/ID and inclusive timestamp bounds.
+  Pages contain 10 rows with stable newest-first ordering.
+- Exported AuditLogsService for later Task 8 integrations. No authentication
+  code or other member's files were created/changed. No HTTP handlers were
+  added: administrative endpoint integration remains blocked on Member 1.
+- Added Swagger DTO models and verified generated documentation offline with
+  a mock model and no exposed paths. No shared Swagger bootstrap changes.
+- Documented usage, missing guards, absent mutation producers, failure handling
+  and pending mutation/audit atomicity in audit-logs/README.md.
+- Used only mocked database models for tests. No AppModule imports, environment
+  reads, shared database access, seeds or Git mutation operations were performed.
+
+Actual verification:
+- GEN-07 offline suite: 39 tests passed in 1 suite using:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/audit-logs/jest.config.cjs --runInBand --no-cache
+  Node emitted the expected experimental VM Modules warning.
+- Backend no-emit compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full no-emit TypeScript check including tests/config passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Initial test attempt failed due to a non-exported Swagger constants import;
+  corrected to public Swagger document-generation APIs. Initial full typecheck
+  also found a controller-prototype indexing issue, which was removed.
+- Default shared Jest command remains blocked by TS5011 rootDir errors:
+  5 suites failed to initialize, zero tests executed. Shared config unchanged.
+
+Remaining integration:
+- Member 1 must supply authentication/admin role guards before a guarded
+  GET /api/admin/audit-logs route and live role/Swagger verification.
+- Future separately approved Task 8 ACC-15/ACC-16/GEN-10 handlers must call
+  record with the authenticated administrator ID. Actual successful actions
+  are not automatically audited yet; these handlers remain unimplemented.
+- Cross-operation transaction/failure recovery and actual database persistence
+  and index verification are pending; no shared database was accessed.
+=====================================================
+=====================================================
+Date: 2026-11-12
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-14 (GEN-05 pagination)
+
+Material prompt:
+"Continue implementing ONLY my assigned Task 8 ... ACC-14 - Administrative
+Account Listing." Read the exact mandatory workbook criterion, inspect Member
+1's User schema/service read-only, and implement listing/search/filtering/
+pagination in the admin module only. Never return credential fields. If guards
+are absent, do not expose an unsecured endpoint. Add DTO validation, Swagger
+documentation and offline tests, update this log, and stop after ACC-14.
+No shared database access, credentials, seed execution or Git mutations.
+
+How the output was used:
+- Read ACC-14 from the official Mandatory worksheet: all accounts with name,
+  email, role, status and registration date; name/email search and role/status
+  filters. Read GEN-05: fixed page size of 10.
+- Inspected Member 1's User schema, UsersService and UsersModule without edits.
+  UsersService has no listing method and authentication/admin guards are absent.
+- AdminModule reuses the exact existing UserSchema via model injection; no
+  account schemas, roles, guards or user/auth functionality were added/modified.
+- Added AdminService.listAccounts with literal case-insensitive email/full-name
+  search, exact owner-enum role/status filters, safe fixed pagination and stable
+  newest-first sorting. Blank search is unrestricted; max search length 200 is
+  a documented local validation bound rather than a workbook requirement.
+- Included all statuses/roles unless explicitly filtered. Registration date maps
+  from createdAt; legacy rows missing it return null without inventing history.
+- Applied both an inclusion database projection and a separate response
+  allowlist to prevent hashes, tokens and other internal fields being returned.
+- Added validation and Swagger query/response DTOs, offline tests, a local Jest
+  config and admin/README.md. No HTTP handler was added; route activation is
+  blocked until Member 1 supplies authentication AND administrator role guards.
+- No suspension, password reset, moderator creation, or other requirement began.
+
+Actual checks:
+- ACC-14 offline unit tests: 51 passed in 1 suite using:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Expected Node experimental VM Modules warning was emitted.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript check including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest command failed during initialization with TS5011 rootDir:
+  6 suites failed, zero tests executed. Shared configuration was not changed.
+- SHA256 baseline comparison confirmed all Member 1 users/auth files unchanged.
+- Tests used a mock User model, including intentionally overbroad dummy fields
+  to verify credential exclusion, and generated Swagger documents offline.
+  No AppModule import, environment access, database connection or listener.
+
+Remaining:
+- Guarded GET /api/admin/accounts activation and live authorization/Swagger UI
+  verification require Member 1's authentication/admin guards.
+- Actual MongoDB query execution/performance and existing timestamp coverage
+  remain unverified because shared database access was prohibited.
+- Listing/count are separate reads, not a transactional snapshot.
+=====================================================
+=====================================================
+Date: 2026-11-12
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-13
+
+Material prompt:
+Implement only Task 8 administrator moderator creation. Read the exact ACC-13
+mandatory workbook criterion first. Reuse owner interfaces where available;
+do not create authentication, hashing, user schemas, roles, login or provider
+authorization. Leave missing Member 1/airline/hotel functionality blocked.
+Add DTOs, validation, safe Swagger models and independently implementable
+offline tests. Do not expose an unsecured route, access shared MongoDB or
+credentials, or commit/push/merge/reset. Stop after ACC-13.
+
+How the output was used:
+- Read ACC-13 from Final_ SP1_Reviewed_Requirements.xlsx: hotel or airline
+  moderator, exactly one provider, admin-set temporary password and mandatory
+  password change on first login. Dependencies: ACC-04, FLT-01 and HTL-01.
+- Inspected the existing admin, users, auth, airlines and hotels code read-only.
+  Owner UserRole has only generic moderator; User lacks provider assignment
+  and first-login password-change state. Owner createUser cannot accept those
+  fields. Hashing is embedded in ordinary registration, not a compatible
+  reusable moderator-creation operation. Provider services and guards are absent.
+- Added CreateModeratorDto and a safe future response model. Reused Member 1's
+  RegisterDto name/email/password validation using PickType, not its register
+  endpoint. Trimmed names, normalized emails; did not trim temporary passwords.
+  Marked password write-only and excluded it from class-to-plain serialization.
+- Reused only the existing generic moderator role. A request-only airline/hotel
+  providerType discriminator plus one scalar providerId conveys assignment
+  intent; it does not add persistent roles, assignments or authorization.
+- Added ModeratorCreationService with validated input and a normalized duplicate
+  email precheck through existing UsersService.findByEmail. Invalid input fails
+  before lookup, duplicate email conflicts, and otherwise the method always
+  throws a blocked-integration error. It never hashes, writes an account or
+  returns a success response. Ordinary traveler creation is never a fallback.
+- Imported existing UsersModule in Task 8 AdminModule and exported the Task 8
+  service. No owner module or source file was modified. No HTTP handlers added.
+- Updated admin README and controller comments with exact remaining blockers.
+
+Actual offline verification:
+- Admin suite: 100 tests passed across 2 suites (49 ACC-13 tests plus 51 ACC-14
+  regression tests). Invocation:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Expected Node experimental VM Modules warning emitted.
+- First run had 99 passing tests and 1 failing assertion: the test rejected the
+  word "password" in a harmless Swagger description. Corrected to verify exact
+  response property allowlist, then all 100 tests passed.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including updated tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest remains blocked by TS5011 rootDir configuration:
+  7 suites failed to initialize, zero tests executed. Shared config unchanged.
+- Hash comparison confirmed all users/auth/airlines/hotels files unchanged.
+- Tests used mocked owner interfaces/models, including duplicate-email cases,
+  exact-one-provider input, reused password validation, blocked creation, safe
+  errors/serialization and offline Swagger generation with zero exposed paths.
+- No environment-file access, shared database connection, seeds, account writes
+  or Git branch mutation operations occurred.
+
+Remaining integration / not complete:
+- Member 1: authoritative role/assignment contract; secure moderator creator;
+  first-login password-change state/enforcement; authentication/admin guards;
+  race-safe email uniqueness and compatible owner interface exports.
+- Airline owner / Member 2 integration: provider identity/existence lookup.
+- Hotel owner / Member 3 integration: provider identity/existence lookup.
+- Once available, agree mapping, validate provider via owner, call secure owner
+  creation, guarantee one persistent assignment/forced password change, handle
+  duplicate-email races and add guarded POST /api/admin/moderators.
+- Provider verification, actual creation, first login and live role/Swagger tests
+  remain blocked. ACC-13 is intentionally not reported as fully implemented.
+=====================================================
+=====================================================
+Date: 2026-11-13
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-16 (GEN-07 audit payload contract)
+
+Material prompt:
+Implement only Task 8 administrator suspension/reactivation of registered
+users. Read exact ACC-16 mandatory workbook criteria, inspect existing admin/
+audit and owner account-status interfaces read-only, add independently
+testable validation/transition logic, integrate existing audit logging where
+possible, and leave missing owner persistence blocked. Test invalid inputs,
+nonexistent accounts, repeats and permitted transitions. No owner edits,
+authentication/account infrastructure, unsecured routes, database access,
+credentials, seeds or Git mutation. Stop after ACC-16.
+
+How the output was used:
+- Read official Mandatory ACC-16: admins may suspend/reactivate registered
+  users; suspended users cannot log in; bookings remain valid and content
+  visible unless hidden under GEN-10. Dependency is ACC-14.
+- No reason or client timestamp is mandated; did not invent required fields.
+- Inspected UsersService and User schema plus Task 8 admin/audit code.
+  Owner findById exists but no suspension/reactivation persistence API or
+  authentication/admin guards exist in this checkout.
+- Added RegisteredUserTargetDto and a safe future status response Swagger DTO.
+- Added read-only RegisteredUserStatusService transition planning via existing
+  UsersService.findById. Actor must be an active admin from a future verified
+  principal; this domain check does not authenticate the supplied ID or replace
+  the missing guards. Targets must be registered travelers, not moderators/admins.
+- Plans allow only active->suspended and suspended->active; deleted accounts
+  and repeated transitions return conflict. The repeated-operation conflict
+  response is a documented local choice, not a stated workbook requirement.
+- Reused GEN-07 AuditAction, AuditTargetType and RecordAuditLogDto to prepare a
+  compatible payload. No audit success is recorded for a plan/blocked operation.
+- suspendUser/reactivateUser validate and plan, then always throw a blocked
+  persistence error. No direct User model update, lockout-method workaround,
+  booking/content changes or successful mutation response was introduced.
+- Registered/exported the Task 8 service, documented blocked controller routes
+  and remaining integration. No owner account/auth files were modified.
+
+Actual offline results:
+- Admin suite passed: 142 tests across 3 suites, comprising 42 ACC-16 tests
+  plus 100 existing ACC-13/ACC-14 tests.
+  Command: node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Node emitted its expected experimental VM Modules warning.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest still fails initialization with TS5011 rootDir:
+  8 suites failed, zero tests executed. Shared configuration unchanged.
+- Tests cover actor/target restrictions, invalid identifiers/extra fields,
+  missing accounts, deleted/repeated states, both valid plans, audit payload
+  compatibility, blocked operations, lookup failures and offline Swagger models
+  with no exposed routes. All owner methods/models are mocked.
+- Hash comparison confirmed all Member 1 users/auth source files unchanged.
+- No shared database, environment credentials, seeds, HTTP listeners, account
+  writes, audit writes or Git mutation operations were used.
+
+Remaining integration / ACC-16 not fully complete:
+- Member 1 must provide compatible status persistence with current-state/role
+  conditions, and authentication/admin guards. Task 8 must not implement these.
+- Existing login rejects non-active status; live login restrictions remain to
+  be verified once actual suspension is available.
+- Later Task 8 wiring must coordinate status mutation and existing
+  AuditLogsService.record with transactions or explicit recovery. A read-only
+  plan is not atomic or a permission token; do not silently ignore audit failure.
+- Guarded PATCH /api/admin/accounts/:id/suspend and /reactivate, live Swagger/
+  role tests, persisted audit verification and confirmation that real bookings
+  and content remain unaffected are pending. No other requirement was started.
+=====================================================
+=====================================================
+Date: 2026-11-13
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-15 (GEN-07 audit planning)
+
+Material prompt:
+Continue ONLY Task 8 for ACC-15 moderator suspension/reactivation and separate
+airline/hotel deactivation/reactivation. Read exact workbook criteria and
+relevant PDF sections. Validate administrator assumptions, targets and status
+rules; preserve Confirmed bookings; prepare audit records. Reuse Member 1/2/3/5
+interfaces only if available. Block missing persistence, notifications and
+guards. Add Task 8 DTOs, Swagger models and offline tests. No owner edits,
+missing owner functionality, database/credential access, seeds or Git mutations.
+Stop after ACC-15 and report unverified behavior and dependencies by member.
+
+How the output was used:
+- Read official Mandatory ACC-15, GEN-01 and GEN-07 and PDF sections 6.1, 6.7,
+  8.2. ACC-15 separates moderator status from provider activity, requires
+  deactivated-provider search/booking restrictions, preserves existing
+  Confirmed bookings, and requires affected-party in-app notifications.
+- Inspected Task 8 status/audit services and owner account/provider/notification
+  interfaces. UsersService.findById exists; status writes/guards are missing.
+  Airline, hotel and notification services are empty scaffolds locally.
+- Added ModeratorProviderStatusService with read-only moderator transition
+  planning through the existing owner lookup and enums. Only active admins
+  and moderator targets qualify. Active->suspended and suspended->active are
+  permitted; missing, wrong-role, deleted and repeated targets are rejected.
+- Added pure provider status policy for trusted normalized activity snapshots:
+  airline/hotel activation/deactivation remain independent from moderator
+  accounts; provider-level search/booking eligibility follows activity;
+  Confirmed bookings must be preserved and in-app notifications are required.
+  These are policy intent flags, not actual provider/booking changes.
+- Provider live operations validate identity/target and stop before missing
+  provider lookup. Client-provided activity is rejected; no provider schema,
+  persistence/notification interface or auth system was recreated.
+- Both plan types prepare existing GEN-07-compatible audit payloads. No audit
+  or notification success is written for blocked operations.
+- Added target DTOs and safe future Swagger response models, registered/exported
+  the Task 8 service and documented blocked routes/integration. No HTTP handler
+  or write operation was added. Repeated-operation conflicts are documented
+  local policy, not a workbook-specified response.
+
+Actual offline checks:
+- Admin suite: 206 tests passed across 4 suites (64 new ACC-15 tests plus 142
+  existing ACC-13/14/16 tests), using:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Expected Node experimental VM Modules warning emitted.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest still fails initialization with TS5011 rootDir:
+  9 suites failed, zero tests executed; shared configuration unchanged.
+- Hashes confirmed users/auth/airlines/hotels/notifications owner sources
+  unchanged. All relevant model/API calls in tests were mocked.
+- No AppModule/environment reads, shared database connections, seeds, listeners,
+  account/provider/booking writes, audit/notification writes or Git mutations.
+
+Remaining / ACC-15 not fully complete:
+- Member 1: status-update interface/concurrency checks, final moderator-role
+  contract, authentication/admin guards and login restriction verification.
+- Member 2 / airline owner: provider existence/activity lookup, writes and
+  deactivated-provider search/booking enforcement preserving Confirmed bookings.
+- Member 3 / hotel owner: corresponding hotel interfaces and behavior.
+- Member 5 / notification owner: affected-party resolution and in-app API.
+- Later Task 8 integration: coordinated persistence, audit and notifications,
+  recovery/transaction policy and guarded account/provider routes per PDF 8.2.
+- Pure plans do not prove live provider existence, search hiding, new-booking
+  rejection, existing booking validity, moderator login enforcement or delivery.
+  None of these live effects was tested against the shared database.
+=====================================================
+=====================================================
+Date: 2026-11-13
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-07a (GEN-07 audit metadata)
+
+Material prompt:
+Implement only Task 8 administrator-assisted password-reset validation/workflow
+preparation. Read official ACC-07a workbook criteria and relevant PDF section.
+Inspect Member 1 interfaces read-only; reuse password validation/management where
+available. Keep temporary passwords and hashes out of responses, errors, logs,
+Swagger examples and audit records. Block missing secure reset persistence,
+forced next-login change and admin guards; do not recreate them or expose a
+route. Add DTOs, Swagger models, offline tests and this log, then stop.
+No other owner edits, database/credential access, seeds or Git mutations.
+
+How the output was used:
+- Read Mandatory ACC-07a: administrator resets a user/moderator password to a
+  temporary password; the account must set a rules-compliant new password at
+  next login. Read ACC-01 password rules and PDF sections 6.1/8.1; confirmed
+  POST /api/admin/users/:id/reset-password is mandatory, unlike optional ACC-07.
+- Inspected existing admin/audit and owner users/auth code. No secure password
+  reset persistence API, forced-change state/enforcement or admin guards exist.
+- Added AdminPasswordResetDto using PickType of Member 1 RegisterDto.password.
+  Reused minimum 8, letter/digit and owner maximum 128 validation; did not copy
+  hashing or call register/createUser. No password trimming, examples or logging.
+  Password is write-only in Swagger and excluded from class-to-plain output.
+- Added AdminPasswordResetService read-only planning via owner findById:
+  active administrator, existing traveler/moderator target, active or suspended
+  status. Deleted targets conflict, admin targets are forbidden. Suspended
+  accounts remain suspended. Detailed eligibility choices are documented local
+  defaults since the workbook does not specify each target-status case.
+- Plans return only target identity/role/status, the required-next-login-change
+  intent and safe audit metadata. They do not contain password/hash/token or
+  original request/account objects. Raw validator targets/values are suppressed.
+- Extended the Task 8 AuditAction enum with reset_password; existing GEN-07
+  schema and DTO accept it without adding password or arbitrary metadata fields.
+- resetPassword always throws blocked persistence after validation/planning.
+  No hash, password/account write, lockout reset, audit write or success response.
+- Added safe future Swagger response model, Task 8 tests, service registration,
+  controller blocker comments and README integration documentation. No route.
+
+Actual offline verification:
+- Admin suite passed: 250 tests across 5 suites (44 ACC-07a tests plus 206
+  existing admin tests), using:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+- Audit regression suite passed: 39 tests in 1 suite with corresponding
+  --config src/audit-logs/jest.config.cjs. Expected VM Modules warning emitted.
+- Backend no-emit compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest still fails with TS5011 rootDir during initialization:
+  10 suites failed, zero tests executed; shared config unchanged.
+- Owner users/auth source hashes unchanged. Tests use mock owner APIs/models,
+  synthetic password strings and offline Swagger generation with zero routes.
+- No environment files, real credentials, shared database connections, seeds,
+  HTTP listeners, account/audit writes or Git mutation operations occurred.
+
+Remaining integration / ACC-07a not fully complete:
+- Member 1: compatible secure password-reset management/persistence interface;
+  durable next-login-change flag and enforcement; authentication/admin guards.
+- Later Task 8 wiring: guarded PDF route with actor/target derived from verified
+  context/route, current eligibility recheck, safe owner reset invocation,
+  coordinated GEN-07 recording/failure recovery and no credential logging.
+- Live secure hash storage, forced password change at next login, authorization,
+  suspended-account behavior and persisted audit verification remain untested.
+  No other requirement was started.
+=====================================================
+=====================================================
+Date: 2026-11-13
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: ACC-17 (GEN-05 pagination)
+
+Material prompt:
+Implement only Task 8 administrative booking inspection. Read official ACC-17
+and relevant PDF. Inspect booking modules read-only, never create/change Member
+4's schemas/workflows. Use a read abstraction for future owner integration.
+Implement filters/pagination/safe responses/Swagger DTOs and offline tests.
+Block missing reads and admin guards. No private passenger/payment data,
+database/credential access, seeds, Git mutations or other requirements.
+
+How the output was used:
+- Read Mandatory ACC-17: all flight/hotel bookings with reference, user,
+  provider, dates, amount and status; filters by type/status/date range.
+  Dependencies FLT-23, HTL-17. Read GEN-05 fixed page size 10, GEN-11 lifecycle
+  labels and PDF section 8.2 GET /api/admin/bookings.
+- Inspected booking modules: both services/modules remain empty scaffolds.
+  Member 1's guards are still absent. No owner files were modified.
+- Added Task 8 query/response DTOs, BookingInspectionReader DI abstraction,
+  normalized read projection and default unavailable reader. No persistence
+  schema or owner booking API was invented; real retrieval fails with 503.
+- Added BookingInspectionService validation/query preparation and safe mapping.
+  The future adapter must filter/count/sort/page globally across both types,
+  not concatenate independently paginated pages or fetch all records into RAM.
+- Documented defaults where workbook is silent: inclusive travel-start dates
+  YYYY-MM-DD (UTC flight departure date, hotel check-in calendar date); newest
+  travel start first, type/ID ascending tie-breakers. These conventions require
+  confirmation/mapping with Member 4 before live activation.
+- Added explicit flat/nested response allowlists, runtime read-projection checks,
+  fixed page size and redacted dependency errors. Response includes minimal
+  user/provider ID/display name, dates, amount/currency, reference/status/type.
+  No passenger IDs, emails, payment/card secrets or raw owner objects copied.
+  Pre-confirmation references may be null rather than fabricated.
+- Registered the Task 8 service/default reader and documented route blocker.
+  No HTTP route or booking/payment/refund/cancellation workflow was added.
+
+Actual offline results:
+- Admin suite passed: 307 tests in 6 suites (57 new ACC-17 tests plus 250 existing
+  admin tests), using:
+  node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Expected Node experimental VM Modules warning emitted.
+- Tests cover generated filters, inclusive one-sided/equal date bounds, sort/
+  global-page contract, safe flight/hotel mapping, pending null references,
+  privacy, zero/empty/out-of-range results, invalid inputs/projections,
+  redacted errors, explicit dependency blocker and offline Swagger/no routes.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest still fails TS5011 rootDir at initialization:
+  11 suites failed, zero tests executed; shared configuration unchanged.
+- Owner flight-bookings/hotel-bookings/users/auth source hashes unchanged.
+- No environment files, credentials, shared database connections, seeds,
+  HTTP listeners, booking/payment writes or Git mutation operations were used.
+
+Remaining integration / ACC-17 not fully complete:
+- Member 4 must provide exported read APIs and authoritative field/status/date/
+  amount mapping with global filtered/sorted/paged list/count support.
+- Member 1 must provide authentication/admin-role guards for the future GET.
+- Later Task 8 adapter wiring must confirm travel-date/range/sort and nullable
+  reference conventions, map minimal owner projections and expose the guarded
+  documented route only when dependencies are ready.
+- Actual owner retrieval, MongoDB filtering, globally correct sorting/counts,
+  timezone mapping and live role/Swagger UI behavior remain unverified.
+=====================================================
+=====================================================
+Date: 2026-11-13
+Student: Member 8
+Tool: OpenAI Codex
+Related Requirement: GEN-10 (GEN-05 pagination, GEN-07 audit metadata)
+
+Material prompt:
+Continue ONLY Task 8 administrative moderation. Read exact Mandatory GEN-10 and
+relevant PDF, inspect admin/audit and owner content modules read-only. Implement
+report listing/filtering/pages and dismiss/hide/delete workflow preparation,
+including direct content actions. Respect author/admin-only hidden visibility.
+Use Member 6/7 interfaces where available, never implement their content/report
+persistence or APIs. Block missing guards/owner writes. Add DTOs, Swagger models,
+offline tests and this log; no shared database, credentials, seeds or Git
+mutations. Stop after GEN-10 and report implemented/blocked/unverified work.
+
+How the output was used:
+- Read GEN-10, GEN-09, GEN-05, GEN-07 and PDF sections 6.6/6.7/8.2. Supported
+  content is post/comment/review/itinerary. GEN-10 lists open reports and supports
+  dismiss/hide/delete, direct hide/delete and hidden author/admin-only access.
+- Inspected Task 8 admin/audit services and owner content modules. Blog and
+  itineraries are empty scaffolds; report/comment/review interfaces and Member
+  1 guards are absent locally.
+- Added Task 8 normalized read-only ModerationReader DI boundary and unavailable
+  default; no owner schema, submission/write API or implementation was created.
+- Added open-only report listing with content-type filter, fixed pages of 10,
+  newest-createdAt/ID sort, safe field projections and owner-response validation.
+  Resolved-report archives are outside this implementation. Sort is a documented
+  local default, not an extra workbook acceptance rule.
+- Added validated report resolution and direct-action plans. Dismiss closes only
+  the report and leaves content unchanged (including hidden or missing content).
+  Hide/delete use the target from the owner report snapshot, not body overrides.
+  Direct actions need no report and do not implicitly resolve other reports.
+- Open/resolved and available/hidden/deleted are normalized read labels only,
+  not new reporting/content persistence or lifecycle implementations.
+- Enforced active-admin domain checks through existing User lookup without
+  implementing identity verification or replacing owner guards. IDs compare
+  canonically as ObjectIds.
+- Plans express visibility ceilings, not grants: hide is author/admin-only and
+  never makes private itineraries/drafts public. Actual read/search enforcement
+  remains exclusively in content owner modules.
+- Prepared existing GEN-07-compatible safe audit metadata for dismiss(report)
+  and hide/delete(content), excluding report reasons/content bodies/credentials.
+- Actual resolveReport/moderateContent methods always fail closed after planning
+  because owner persistence, visibility and coordinated audit interfaces are
+  missing. No successful mutation or audit event is claimed or recorded.
+- Registered service/default reader and documented blocked controller routes.
+  Added DTOs/Swagger models and safe/redacted adapter errors.
+
+Actual offline verification:
+- Admin isolated suite passed: 378 tests across 7 suites, including 71 GEN-10
+  tests and 307 existing tests.
+  Command: node --experimental-vm-modules node_modules/jest/bin/jest.js
+  --config src/admin/jest.config.cjs --runInBand --no-cache
+  Expected Node experimental VM Modules warning emitted.
+- Backend compilation passed:
+  tsc --project tsconfig.build.json --noEmit --incremental false
+- Full TypeScript including tests passed:
+  tsc --project tsconfig.json --noEmit --incremental false --rootDir .
+- Default shared Jest remains blocked by TS5011 rootDir initialization errors:
+  12 suites failed to initialize, zero tests executed. Shared config unchanged.
+- Tests cover decisions, supported types, report states, filters/pages,
+  authorization assumptions, missing/repeated/mismatched owner snapshots,
+  direct actions without reports, audit compatibility, visibility intent,
+  canonical IDs, blocked writes, redacted errors and Swagger with zero routes.
+- Hash comparison confirmed blog/itineraries/hotel-bookings/users/auth owner
+  files unchanged. APIs/models were mocked; no shared database/environment
+  files, credentials, seeds, HTTP listeners, owner writes, audit writes or Git
+  mutation operations were used.
+
+Remaining / GEN-10 not fully complete:
+- Member 1: authentication/admin guards and verified principal for HTTP wiring.
+- Member 6: itinerary lookup/hide/delete and hidden-content access/search rules.
+- Member 7: report list/read/resolve and post/comment/review moderation interfaces
+  plus hidden-content visibility; GEN-09 persistence is not a Task 8 substitute.
+- Later Task 8 wiring: map actual owner states/IDs, guard routes, recheck open
+  report/current content state at mutation time and coordinate content changes,
+  report resolution and existing audit logging with transaction/recovery rules.
+- Real retrieval/sorting/counts, resolution/direct persistence, owner access
+  enforcement, private-content invariants, deletion behavior, concurrency,
+  audit persistence and live role/Swagger UI remain unverified.
+=====================================================
 Date: 2026-11-13
 Student: Tameem Hesham
 Tool: ChatGPT
@@ -591,9 +1227,9 @@ password changes, authenticated provider context, and Swagger configuration.
 Executed manual API checks for password changes, suspension/reactivation,
 admin reset, audit records and moderator creation. Recorded remaining
 integration requirements in README.md.
-============================================================
+=====================================================
 
-============================================================
+=====================================================
 Date: 2026-11-14
 Student: Tameem Hesham
 Tool: ChatGPT
@@ -613,9 +1249,9 @@ Airline assignment now synchronizes provider fields and revokes sessions.
 Validation:
 Merge conflicts resolved and NestJS build completed without errors.
 Combined runtime/API verification remains pending.
-============================================================
+=====================================================
 
-============================================================
+=====================================================
 Date: 2026-11-14
 Student: Tameem Hesham
 Tool: ChatGPT
@@ -638,9 +1274,9 @@ Validation:
 NestJS build passed.
 All 16 tests in hotels.service.spec.ts passed.
 Live hotel authentication and database e2e checks were not run.
-============================================================
+=====================================================
 
-============================================================
+=====================================================
 Date: 2026-11-16
 Student: Tameem Hesham
 Tool: ChatGPT
@@ -658,9 +1294,9 @@ Validation:
 NestJS build passed.
 All 5 refund-calculator tests passed.
 Live Stripe, webhook and booking/payment integration were not tested.
-============================================================
+=====================================================
 
-============================================================
+=====================================================
 Date: 2026-11-16
 Student: Tameem Hesham
 Tool: ChatGPT
@@ -680,4 +1316,36 @@ Updated itinerary Swagger decorators to document cookie authentication.
 Validation:
 NestJS build passed and no merge conflicts remain.
 Live itinerary workflows and authentication were not tested.
+=====================================================
+
+============================================================
+Date: 2026-11-16
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: PR #9 / Task 8 integration
+
+Prompt summary:
+Resolve conflicts between Task 8 and the merged backend without
+replacing working account administration or losing reference-data work.
+
+How the output was used:
+Preserved existing admin endpoints and their moderator request contract.
+Retained Task 8 planning services and separated their pending moderator DTO.
+Combined airport lookup with country/city/attraction seeding support.
+Combined audit record/list with transactional create/findAll compatibility.
+Preserved both branches' AI log entries.
+Updated offline test dependencies and isolated planning-service tests.
+Added audit transaction and historical-record compatibility checks.
+
+Validation:
+Reference-data tests: 43 passed.
+Audit-log tests: 41 passed.
+Admin planning-service tests: 380 passed.
+Tests used the dedicated Jest configs supplied with Task 8.
+No database seeding or live persistence tests were performed.
+
+Remaining:
+Connect pending planning services and booking/moderation adapters.
+Verify the production module startup and live administrative workflows.
+Historical audit filtering across both storage formats remains to be reviewed.
 ============================================================
