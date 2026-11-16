@@ -1,3 +1,5 @@
+import { AuthModule } from '../auth/auth.module';
+import { BlogAuthGuard, OptionalBlogAuthGuard } from './auth-bridge';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BlogController } from './blog.controller';
@@ -12,6 +14,7 @@ import { Tag, TagSchema } from './schemas/tag.schema';
 
 @Module({
   imports: [
+    AuthModule,
     MongooseModule.forFeature([
       { name: Post.name, schema: PostSchema },
       { name: Comment.name, schema: CommentSchema },
@@ -21,7 +24,13 @@ import { Tag, TagSchema } from './schemas/tag.schema';
     ]),
   ],
   controllers: [BlogController],
-  providers: [BlogService, CommentsService, ReportsService],
+  providers: [
+    BlogService,
+    CommentsService,
+    ReportsService,
+    BlogAuthGuard,
+    OptionalBlogAuthGuard,
+  ],
   exports: [BlogService, CommentsService, ReportsService, MongooseModule],
 })
 export class BlogModule {}

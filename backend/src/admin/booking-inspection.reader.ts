@@ -23,6 +23,8 @@ export interface BookingInspectionRecord {
 }
 
 export interface BookingInspectionReadRequest {
+  providerId?: string;
+  flightId?: string;
   type?: InspectionBookingType;
   status?: InspectionBookingStatus;
   from?: string;

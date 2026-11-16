@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { randomBytes } from 'node:crypto';
-import { ClientSession, Connection, Model, Types } from 'mongoose';
+import type { ClientSession, Connection } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
 import {
   HotelBooking,
@@ -71,6 +72,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   private async hotelById(id: string, session?: ClientSession): Promise<RecordValue> {
     const hotel = await this.connection.collection(HOTEL_COLLECTION).findOne({ _id: validObjectId(id) }, { session });
     if (!hotel) throw new NotFoundException('Hotel was not found');
+    if (session) await this.connection.collection(HOTEL_COLLECTION).updateOne({ _id: hotel._id }, { $inc: { bookingFence: 1 } }, { session });
     const value = hotel as RecordValue;
     if (value.isActive === false || value.active === false || value.status === 'inactive' || value.status === 'deactivated') {
       throw new ConflictException('This hotel is not accepting reservations');
@@ -143,6 +145,14 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  private async fenceAccount(userId: Types.ObjectId | string, session: ClientSession, requireActive = false) {
+    const result = await this.connection.collection('users').updateOne(
+      { _id: new Types.ObjectId(String(userId)), status: requireActive ? 'active' : { $ne: 'deleted' } },
+      { $inc: { bookingFence: 1 } }, { session },
+    );
+    if (result.matchedCount !== 1) throw new ConflictException('The booking account is unavailable or deactivated');
+  }
+
   async create(userId: string, dto: CreateHotelBookingDto) { return this.createHold(userId, dto); }
 
   async createHold(userId: string, dto: CreateHotelBookingDto) {
@@ -161,6 +171,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     let result: RecordValue | undefined;
     try {
       await session.withTransaction(async () => {
+        await this.fenceAccount(userId, session, true);
         const hotel = await this.hotelById(dto.hotelId, session);
         const roomIds = dto.roomAllocations.map((allocation) => validObjectId(allocation.roomId));
         const rooms = await Promise.all(dto.roomAllocations.map((allocation) => this.roomById(allocation.roomId, dto.hotelId, session)));
@@ -270,6 +281,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         if (booking.status !== HotelBookingStatus.PENDING_PAYMENT || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
           throw new ConflictException('Payment cannot confirm an expired or non-pending reservation');
         }
+        await this.fenceAccount(booking.userId, session);
         if (!booking.policiesAcceptedAt) throw new ConflictException('Hotel policies must be accepted before payment');
         await this.hotelById(booking.hotelId.toString(), session);
         const expectedRoomNightClaims = booking.nights * booking.roomIds.length;

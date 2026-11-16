@@ -83,7 +83,7 @@ describe('HotelsService', () => {
       roomModel as unknown as Model<Room>,
       hotelReviewModel as unknown as Model<HotelReview>,
       availabilityModel as unknown as Model<Availability>,
-      {} as UsersService,
+      { findById: jest.fn().mockResolvedValue({ firstName: 'Test', lastName: 'Traveler', status: 'active' }) } as unknown as UsersService,
     );
   });
 
@@ -304,7 +304,8 @@ describe('HotelsService', () => {
 
     describe('getHotelReviews', () => {
       it('returns paginated reviews newest first', async () => {
-        const reviews = [{ rating: 5, review: 'Great stay' }];
+        const review = { userId: moderatorId, rating: 5, review: 'Great stay' };
+        const reviews = [{ toObject: () => review }];
         hotelModel.exists.mockResolvedValue({ _id: hotelId });
         hotelReviewModel.find.mockReturnValue(queryResult(reviews));
         hotelReviewModel.countDocuments.mockReturnValue(queryResult(21));
@@ -320,7 +321,7 @@ describe('HotelsService', () => {
         });
         expect(hotelReviewModel.find.mock.results[0].value.skip).toHaveBeenCalledWith(20);
         expect(result).toEqual({
-          data: reviews,
+          data: [{ ...review, authorName: 'Test Traveler' }],
           pagination: { page: 2, limit: 20, total: 21, pages: 2 },
         });
       });

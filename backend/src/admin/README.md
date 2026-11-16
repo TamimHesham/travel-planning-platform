@@ -1,3 +1,11 @@
+# Current Task 1 integration
+
+The Task 1 integration patch activates concrete account, provider, notification,
+audit and booking-inspection routes. See `docs/task1/TASK1-INTEGRATION.md` at the
+repository root for the current implementation and outstanding live checks.
+The planning-only descriptions below document the earlier independent Task 8
+snapshot. Their blocked status must not be used to describe the active routes.
+
 # ACC-14 Administrative account listing
 
 Authoritative source: `Final_ SP1_Reviewed_Requirements.xlsx`, Mandatory ACC-14:
