@@ -639,3 +639,23 @@ NestJS build passed.
 All 16 tests in hotels.service.spec.ts passed.
 Live hotel authentication and database e2e checks were not run.
 ============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: Task 5 integration with merged Tasks 1 through 4
+
+Prompt summary:
+Resolve PR #3 conflicts while preserving payment configuration
+and the existing application settings.
+
+How the output was used:
+Combined Stripe, email, frontend and administrator-seed placeholders
+in backend/.env.example. The real .env was not modified.
+
+Validation:
+NestJS build passed.
+All 5 refund-calculator tests passed.
+Live Stripe, webhook and booking/payment integration were not tested.
+============================================================
