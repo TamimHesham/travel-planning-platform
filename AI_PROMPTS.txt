@@ -659,3 +659,25 @@ NestJS build passed.
 All 5 refund-calculator tests passed.
 Live Stripe, webhook and booking/payment integration were not tested.
 ============================================================
+
+============================================================
+Date: 2026-11-16
+Student: Tameem Hesham
+Tool: ChatGPT
+Requirements: PR #7 itinerary integration
+
+Prompt summary:
+Resolve itinerary configuration conflicts and connect itinerary
+authentication to the merged backend.
+
+How the output was used:
+Preserved shared cookie parsing and Swagger configuration.
+Retained FXRATES_API_KEY in the example environment configuration.
+Imported AuthModule into ItinerariesModule.
+Made ItineraryAuthGuard delegate to the shared JwtAuthGuard.
+Updated itinerary Swagger decorators to document cookie authentication.
+
+Validation:
+NestJS build passed and no merge conflicts remain.
+Live itinerary workflows and authentication were not tested.
+============================================================
