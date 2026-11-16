@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiBearerAuth,
+  ApiCookieAuth,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -77,7 +77,7 @@ export class PublicItinerariesController {
 // ==========================================
 
 @ApiTags('Itineraries')
-@ApiBearerAuth()
+@ApiCookieAuth('access_token')
 @UseGuards(ItineraryAuthGuard)
 @Controller('itineraries')
 export class ItinerariesController {

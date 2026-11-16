@@ -1,8 +1,7 @@
-
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { JwtModule } from '@nestjs/jwt';
 
+import { AuthModule } from '../auth/auth.module';
 import {
   ItinerariesController,
   PublicItinerariesController,
@@ -13,7 +12,6 @@ import { ItineraryAuthGuard } from './guards/itinerary-auth.guard';
 import { ActivitiesController } from './activities.controller';
 import { BudgetsController } from './budgets.controller';
 import { TransportCostsController } from './transport-costs.controller';
-
 import {
   Itinerary,
   ItinerarySchema,
@@ -21,18 +19,18 @@ import {
 
 @Module({
   imports: [
+    AuthModule,
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
     ]),
-    JwtModule.register({}),
   ],
   controllers: [
-  PublicItinerariesController,
-  ItinerariesController,
-  ActivitiesController,
-  BudgetsController,
-  TransportCostsController,
-],
+    PublicItinerariesController,
+    ItinerariesController,
+    ActivitiesController,
+    BudgetsController,
+    TransportCostsController,
+  ],
   providers: [
     ItinerariesService,
     ExchangeRateService,

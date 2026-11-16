@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiBearerAuth,
+  ApiCookieAuth,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
@@ -31,7 +31,7 @@ interface AuthenticatedRequest extends Request {
 }
 
 @ApiTags('Activities')
-@ApiBearerAuth()
+@ApiCookieAuth('access_token')
 @UseGuards(ItineraryAuthGuard)
 @Controller('activities')
 export class ActivitiesController {

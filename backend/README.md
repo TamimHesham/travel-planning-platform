@@ -57,6 +57,25 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Hotel API (Member 3)
+
+Swagger documentation is available at `http://localhost:3000/api/docs`.
+
+Hotel search requires `checkIn` and `checkOut`; check-in must be today or later and check-out must follow check-in. `guests` and `numberOfRooms` default to `1`. A room is one individually bookable room document; its MongoDB `_id` is the booking room ID, and its room number/name is unique within its hotel.
+
+Public endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/hotels` | Search by `city`, `country`, dates, `guests`, `numberOfRooms`, inclusive `minPrice`/`maxPrice`, and `minAverageRating`; sort by price or average rating and paginate. Results require enough individually bookable rooms whose combined capacity covers the guests. |
+| `GET` | `/api/hotels/:hotelId` | Get an active hotel profile, including photos, amenities, check-in/out, cancellation tiers, and average-rating fields. Pass both dates to include available rooms. |
+| `GET` | `/api/hotels/:hotelId/availability` | List rooms bookable for the requested full stay, with nightly price and total stay price. |
+| `GET` | `/api/hotels/:hotelId/reviews` | List hotel ratings/reviews newest first with pagination. |
+
+Hotel creation and moderator management require an active user's JWT cookie or bearer token. An administrator creates a hotel and assigns an existing moderator through `POST /api/hotels`; only that moderator (or an administrator) can manage the hotel's rooms, prices, policy, bookable periods, and blocked periods. Room creation takes `roomNumber`, `roomType`, `bedCount`, `capacity`, and a positive `pricePerNight`. Hotel policy cancellation tiers use unique `daysBeforeCheckIn` thresholds and `refundPercentage`; the applicable tier is the highest threshold not exceeding the days before check-in, or zero refund if none applies.
+
+Bookable and blocked periods use an inclusive `startDate` and exclusive `endDate`. Bookable ranges must not overlap. This availability data currently covers moderator-defined ranges and blocks. Reservation overlap protection, guarding date changes/deactivation against reservations, booked-room status, review submission/edit/delete tied to completed reservations, average-rating updates, and moderator reservation listings must be integrated with Member 4's hotel-booking schema/service before those requirements are complete.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

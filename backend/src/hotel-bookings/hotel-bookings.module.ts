@@ -1,9 +1,20 @@
 import { Module } from '@nestjs/common';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
+import { MongooseModule } from '@nestjs/mongoose';
+import { HotelBooking, HotelBookingSchema, HotelRoomNightClaim, HotelRoomNightClaimSchema } from './schemas/hotel-booking.schema';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
+  imports: [
+    AuthModule,
+    MongooseModule.forFeature([
+      { name: HotelBooking.name, schema: HotelBookingSchema },
+      { name: HotelRoomNightClaim.name, schema: HotelRoomNightClaimSchema },
+    ]),
+  ],
   controllers: [HotelBookingsController],
-  providers: [HotelBookingsService]
+  providers: [HotelBookingsService],
+  exports: [HotelBookingsService],
 })
 export class HotelBookingsModule {}

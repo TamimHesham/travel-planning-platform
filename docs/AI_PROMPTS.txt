@@ -1,0 +1,705 @@
+AI_PROMPTS.txt Software Project I — Travel Planning and Booking Platform
+Member 2 — Airlines, Flights & Inventory
+============================================================
+
+PURPOSE This file records significant use of AI tools during the
+development of Member 2’s task. Entries must be chronological and
+factual. Do not claim that code was implemented, modified, or tested
+unless that work actually occurred and was verified.
+
+PROJECT / STUDENT INFORMATION Student: Member 2 Project: Travel Planning
+and Booking Platform Primary module: Airlines, Flights & Inventory
+Repository observed: travel-planning-platform Backend framework
+observed: NestJS Language observed: TypeScript Database integration
+dependency observed: @nestjs/mongoose AI tool currently used: ChatGPT
+
+============================================================ 
+
+ENTRY 001 —
+INITIAL PROJECT AND TASK ANALYSIS
+============================================================ Date:
+2026-11-04 Tool: ChatGPT Related requirements: FLT-01, FLT-02, FLT-03,
+FLT-04, FLT-05, FLT-06, FLT-08, FLT-09, FLT-11, FLT-12, FLT-15, FLT-17,
+FLT-29
+
+Prompt summary: Analyze the complete Software Project I description and
+Member 2’s assigned responsibilities before writing code. Identify the
+task scope, entities, endpoints, dependencies, security restrictions,
+risks and a proposed implementation order.
+
+How the output was used: Established an initial understanding of Member
+2’s responsibilities and identified the main airline, airport, flight,
+cabin inventory and airline policy concepts. Created an initial
+development roadmap and identified the need to coordinate inventory
+behavior with Member 4.
+
+Implementation status: Analysis only. No project code was generated or
+changed as part of this entry.
+
+============================================================ 
+
+ENTRY 002 —
+OFFICIAL REQUIREMENTS AND MEMBER 4 BOUNDARY ANALYSIS
+============================================================ Date:
+2026-11-04 Tool: ChatGPT Related requirements: FLT-01, FLT-02, FLT-03,
+FLT-04, FLT-05, FLT-06, FLT-08, FLT-09, FLT-11, FLT-12, FLT-15, FLT-17,
+FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26, FLT-29, FLT-30, PAY-03
+and relevant GEN requirements.
+
+Prompt summary: Analyze the official requirements workbook and Member
+4’s task description. Separate Member 2’s ownership from Member 4’s
+flight-booking ownership. Identify dependencies, shared
+responsibilities, inventory integration points, acceptance rules and a
+recommended implementation order. Do not write code.
+
+How the output was used: Mapped Member 2’s primary requirements as
+FLT-01, FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-08, FLT-09, FLT-11,
+FLT-12, FLT-15, FLT-17 and FLT-29. Identified Member 4’s flight-booking
+responsibilities, including booking and passenger records, temporary
+holds, hold expiry, concurrency protection, booking cancellation and
+e-ticket workflow. Established that Member 2 owns flight and cabin setup
+while Member 4 owns the booking/hold lifecycle. Identified the need for
+a shared inventory contract. Recorded cross-module dependencies for
+flight cancellation, refunds and notifications.
+
+Implementation status: Analysis only. No project code was generated or
+changed as part of this entry.
+
+============================================================ 
+
+ENTRY 003 —
+INITIAL REPOSITORY STRUCTURE AUDIT
+============================================================ Date:
+2026-11-04 Tool: ChatGPT Related requirements: Member 2 task scope;
+relevant FLT and GEN requirements.
+
+Prompt summary: Review the supplied VS Code screenshots, backend folder
+structure, package.json, AppModule, main.ts and README. Identify the
+existing architecture, relevant modules, installed technologies,
+dependencies and files that need further inspection. Do not modify files
+or write implementation code.
+
+How the output was used: Identified an existing NestJS backend organized
+into feature modules, including airlines, flights, flight-bookings,
+reference-data, auth, users, notifications, payments and refunds.
+Observed dependencies including @nestjs/mongoose, mongoose,
+class-validator, class-transformer and @nestjs/swagger. Identified the
+need to inspect the actual module files, schemas, services, controllers,
+DTOs, database configuration and moderator authorization before making
+implementation decisions.
+
+Implementation status: Repository structure was reviewed from
+screenshots and pasted file contents only. The actual source files have
+not yet been inspected. No repository files were changed.
+
+============================================================ 
+
+ENTRY 004 —
+DOCUMENTATION SYSTEM SETUP
+============================================================ Date:
+2026-11-04 Tool: ChatGPT Related requirements: Member 2 task scope;
+project AI usage documentation requirement.
+
+Prompt summary: Create a maintainable documentation workflow consisting
+of AI_PROMPTS.txt, TASK2-documentation.md and TASK2-TA-PREPARATION.md.
+The documents must be updated throughout development and distinguish
+planned, implemented and tested work.
+
+How the output was used: Created initial documentation files.
+AI_PROMPTS.txt records the analysis and repository-audit contributions
+completed so far. TASK2-documentation.md provides the requirements,
+architecture, schema, endpoint, integration and testing record.
+TASK2-TA-PREPARATION.md provides a question-and-answer preparation
+framework.
+
+Implementation status: Documentation templates and initial analysis
+records created. No application feature code was generated, modified or
+tested.
+
+============================================================ FUTURE
+ENTRY TEMPLATE — COPY FOR EACH SIGNIFICANT AI CONTRIBUTION
+============================================================
+
+ENTRY ID: Date: Student: Member 2 AI tool: Related requirement IDs:
+
+Prompt used (record the actual prompt or a faithful summary):
+
+Relevant AI output / recommendation:
+
+How the output was used:
+
+Human review / changes made:
+
+Implementation changes: - Files created: - Files modified: - Files
+deleted (if any):
+
+Verification: - Tests/checks performed: - Actual result: - Remaining
+issues:
+
+Notes: - Clearly state whether the AI output was accepted, modified or
+rejected. - Do not record secrets, API keys, passwords or private
+credentials. - Do not claim a test passed without its actual result. -
+Add an entry for significant AI-assisted design, coding, debugging,
+testing or documentation work. Routine spelling corrections need not be
+logged.
+
+============================================================ END OF
+AI_PROMPTS.txt
+============================================================
+
+============================================================ 
+
+ENTRY 005 —
+USERS, AUTHENTICATION AND ADMIN SCAFFOLDING AUDIT
+============================================================
+
+Date: 2026-11-04 Tool: ChatGPT Related requirements: FLT-01 and its
+related moderator-assignment, authentication, authorization and
+image-upload dependencies.
+
+Prompt summary: Review the supplied source code for UsersModule,
+AuthModule and AdminModule, including their controllers, services and
+module files. Explain what is implemented, what is only scaffolding, and
+what must be inspected before designing airline moderator ownership and
+FLT-01.
+
+How the output was used: Confirmed from the supplied code that
+UsersController/UsersService, AuthController/AuthService and
+AdminController/AdminService are empty class scaffolds. Their module
+files register the corresponding controllers and providers only. No user
+schema, authentication strategy, JWT guard, role authorization,
+moderator assignment logic or admin airline-creation logic was present
+in the supplied snippets.
+
+The analysis identified that FLT-01’s moderator edit workflow cannot be
+designed safely until the database connection/schema conventions, user
+model, authentication implementation and moderator assignment mechanism
+are inspected.
+
+Implementation status: Source snippets reviewed. No application code was
+changed or tested. The duplicate Controller import in the pasted
+UsersController snippet was treated as a possible copy/paste duplication
+and must be checked in the actual file before reporting it as a
+repository defect.
+
+============================================================
+
+============================================================
+
+ENTRY 006 — APP BOOTSTRAP, DATABASE AND COMMON MODULE AUDIT
+============================================================
+
+Date: 2026-11-04
+Tool: ChatGPT
+Related scope: FLT-01 prerequisites and repository architecture investigation.
+
+Prompt summary:
+Analyze the supplied app.module.ts, main.ts, .env.example, common.module.ts,
+and the user's VS Code search result for @Schema. Identify what the files
+demonstrate, what remains unknown, and which repository searches should be
+performed before implementing airline schemas and endpoints.
+
+How the output was used:
+Recorded that app.module.ts registers the project's feature modules but
+does not visibly show MongooseModule.forRoot or another MongoDB connection
+registration. Recorded that main.ts creates the Nest application and listens
+on PORT or 3000, with no global prefix or validation pipe visible in the
+supplied snippet. Recorded the environment variable names in .env.example.
+Recorded that CommonModule is empty in the supplied code. Interpreted the
+@Schema search narrowly: no exact matches were found in the active VS Code
+search scope, which does not prove that no schemas exist.
+
+Follow-up searches proposed:
+MongooseModule.forRoot, MongooseModule.forRootAsync, mongoose.connect,
+SchemaFactory, new mongoose.Schema, @Prop, InjectModel, ConfigModule.forRoot,
+JwtModule.register, JwtStrategy, AuthGuard, RolesGuard, UseGuards,
+ValidationPipe, setGlobalPrefix, FileInterceptor and diskStorage.
+
+Implementation status:
+Analysis/documentation only. No application code was changed. No database
+connection or runtime test was executed. No secrets were requested or recorded.
+============================================================
+ENTRY 014 — RECHECK AFTER USER REPORTED MONGODB ACCESS
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend was started again after the user reported that MongoDB access
+had been granted. Atlas was reachable, but authentication still failed
+with `bad auth: Authentication failed`.
+
+The temporary backend process was stopped. No credentials, environment
+values or application code were changed.
+
+Status:
+MongoDB credentials or permissions still required correction. FLT-01 API
+verification remained blocked.
+
+============================================================
+ENTRY 015 — MONGODB CONNECTION RETRY AFTER LOCAL ENVIRONMENT UPDATE
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend was started again using the updated local configuration. Atlas
+was reachable, but authentication still failed with
+`bad auth: Authentication failed`.
+
+No environment values, credentials or application code were displayed or
+changed. FLT-01 API verification remained blocked.
+
+============================================================
+ENTRY 016 — MONGODB CONNECTION RETRY
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend was started again using the current local environment
+configuration. NestJS reached MongoDB Atlas, but authentication failed
+again with `bad auth: Authentication failed`.
+
+The temporary process was stopped. No credentials, environment values or
+application code were changed.
+
+============================================================
+ENTRY 017 — MONGODB CONNECTION RETRY
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend was started using the current local environment configuration.
+NestJS reached MongoDB Atlas but again returned
+`bad auth: authentication failed`.
+
+The temporary process was stopped. The database was not connected from the
+application's perspective.
+
+============================================================
+ENTRY 018 — FINAL MONGODB CONNECTION CHECK
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend was started using the current local environment file. Mongoose
+reported `MongoParseError: Invalid connection string` and retried
+repeatedly.
+
+The current MONGODB_URI value was not valid MongoDB connection-string
+format. No environment values or application code were changed.
+
+============================================================
+ENTRY 019 — MONGODB URI FORMAT RETRY
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+Mongoose rejected the local URI before authentication with:
+
+`MongoParseError: Invalid scheme, expected connection string to start with
+"mongodb://" or "mongodb+srv://"`
+
+The temporary backend process was stopped. No environment values,
+credentials or application code were changed.
+
+============================================================
+ENTRY 020 — MONGODB CONNECTION SUCCESS AND FLT-01 MODULE WIRING BLOCKER
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The backend successfully parsed the MongoDB URI and initialized the
+Mongoose core connection. MongoDB authentication and connectivity were
+verified.
+
+Application startup then failed with a NestJS
+`UnknownDependenciesException`: `JwtAuthGuard` could not resolve
+`JwtService` inside `AirlinesModule`.
+
+The database connection was working. FLT-01 API testing was blocked by an
+application module-wiring issue.
+
+Next action:
+Inspect AuthModule exports and AirlinesModule imports, then make the
+smallest wiring change so JwtAuthGuard can receive JwtService.
+
+============================================================
+ENTRY 021 — FLT-01 STARTUP AND PUBLIC AIRLINE ENDPOINT VERIFICATION
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-01 — Airline Profile Management.
+
+The AuthModule was updated to export JwtModule so the existing
+JwtAuthGuard could receive JwtService inside AirlinesModule.
+
+Verification:
+- Backend build: passed.
+- MongoDB connection: passed.
+- NestJS startup: passed.
+- JWT and role guards: resolved successfully.
+- Airline routes: registered under `/api/airlines`.
+- `GET /api/airlines`: HTTP 200 with an empty array.
+
+The empty array was expected because the connected database contained no
+airline records.
+
+Remaining FLT-01 tests:
+- Admin airline creation.
+- Moderator assignment.
+- Moderator ownership restrictions.
+- Suspended/deleted-user rejection.
+- Logo upload and static serving.
+
+============================================================
+ENTRY 022 — ADMIN AND AUTHENTICATION TEST-PATH AUDIT
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirements: FLT-01, ACC-01, ACC-04 and ACC-07a.
+
+The current AdminModule contains only an empty controller and service. No
+admin seed or admin-creation endpoint was found.
+
+Public registration creates users through UsersService, and the User schema
+defaults new users to the `traveler` role. Login verifies credentials and
+sets an HTTP-only `access_token` cookie.
+
+The airline creation route requires the `admin` role through JwtAuthGuard,
+RolesGuard and the Roles decorator.
+
+Conclusion:
+Protected admin tests require an existing admin account or an approved
+admin-seeding procedure. No code was changed during this audit.
+
+============================================================
+ENTRY 023 — FLT-02 AIRPORT REFERENCE API IMPLEMENTATION
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirement: FLT-02 — Airport Reference Data.
+
+Implemented the airport reference-data foundation without inventing airport
+records because the official dataset was not available in the repository.
+
+Added:
+- Airport Mongoose schema.
+- IATA code, name, city, country and IANA timezone fields.
+- Mongoose model registration in ReferenceDataModule.
+- Read-only airport list endpoint:
+  GET /api/reference-data/airports
+- Read-only airport lookup endpoint:
+  GET /api/reference-data/airports/:iataCode
+
+IATA codes are normalized to uppercase and must contain exactly three
+letters. No airport create, update or delete endpoint was added.
+
+Verification:
+- Backend build: passed.
+- MongoDB-backed startup: passed.
+- Airport list endpoint: HTTP 200 with [].
+- CAI lookup: HTTP 200 with no record because seed data is deferred.
+- Invalid CA lookup: HTTP 400.
+
+Status:
+FLT-02 schema and read-only API are implemented and tested. Official
+dataset loading remains pending and must be coordinated with Member 8,
+who owns shared reference-data seeding.
+
+============================================================
+ENTRY 024 — FLT-03 FLIGHT SCHEMA DESIGN REVIEW
+============================================================
+
+Date: 2026-11-06
+Tool: ChatGPT
+Related requirements: FLT-03, FLT-04, FLT-05, FLT-06, FLT-11 and FLT-17.
+
+A proposed Flight schema was reviewed against the official requirements
+before implementation.
+
+Approved design:
+- Airline reference.
+- Normalized flight number.
+- Departure and arrival Airport references.
+- UTC departure and arrival instants.
+- Normalized departureLocalDate in YYYY-MM-DD format.
+- Scheduled and Cancelled lifecycle status.
+- Bounded embedded cabin inventory.
+
+Required safeguards:
+- Convert local input using each airport's IANA timezone.
+- Store UTC instants as the authoritative schedule values.
+- Reject identical airports.
+- Reject departure times in the past.
+- Reject arrival times that are not after departure.
+- Enforce uniqueness for airline, normalized flight number and local
+  departure date.
+- Enforce moderator ownership in guards and services.
+- Derive duration from UTC dates rather than storing it.
+
+Booked seats, held seats, booking references and passenger data are
+intentionally excluded because Member 4 owns the booking and hold
+lifecycle.
+
+Baggage-policy details remain separate until the exact FLT-08 contract is
+implemented.
+
+Status:
+Planned design only. No Flight schema code was written in this entry.
+
+CURRENT STATUS SNAPSHOT — 2026-11-06
+
+FLT-01:
+- Airline and moderator implementation: present.
+- Backend build: passed.
+- MongoDB connection: verified.
+- Public airline listing: verified.
+- Protected admin/moderator tests: pending admin access.
+
+FLT-02:
+- Airport schema: implemented.
+- Read-only airport API: implemented and endpoint-tested.
+- Official airport dataset: pending Member 8 reference-data integration.
+
+FLT-03:
+- Flight schema design: reviewed and planned.
+- Flight implementation: not started.
+
+Next implementation:
+Begin FLT-03 — Flight Creation.
+
+============================================================
+ENTRY 014 — MONGODB CONNECTION VERIFICATION
+============================================================
+
+Timestamp: 2026-11-06 18:22–18:45
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirement: FLT-01.
+
+Prompt summary:
+Verify the backend's MongoDB Atlas connection without exposing credentials
+or modifying secrets.
+
+Work performed:
+- Retried backend startup after MongoDB access changes.
+- Diagnosed authentication failures.
+- Diagnosed invalid MongoDB URI syntax and scheme.
+- Confirmed the correct URI must start with mongodb:// or mongodb+srv://.
+- Preserved the local .env file and did not reveal its values.
+
+Final result:
+MongoDB connection succeeded after the URI was corrected.
+
+============================================================
+ENTRY 015 — FLT-01 MODULE WIRING FIX
+============================================================
+
+Timestamp: 2026-11-06 18:46–18:47
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirement: FLT-01.
+
+Prompt summary:
+Inspect and fix the NestJS dependency-injection issue preventing the
+existing JwtAuthGuard from starting inside AirlinesModule.
+
+Work performed:
+- Inspected AuthModule and AirlinesModule.
+- Identified that JwtService was not exported from AuthModule.
+- Updated AuthModule to export JwtModule.
+- Rebuilt the backend successfully.
+- Verified MongoDB startup and NestJS initialization.
+- Verified GET /api/airlines returned HTTP 200 with [].
+
+Result:
+The backend started successfully and public airline listing worked.
+
+============================================================
+ENTRY 016 — FLT-01 ADMIN/AUTHENTICATION AUDIT
+============================================================
+
+Timestamp: 2026-11-06 19:06
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirements: FLT-01, ACC-01, ACC-04 and ACC-07a.
+
+Prompt summary:
+Inspect the current admin and authentication implementation before testing
+protected airline endpoints.
+
+Findings:
+- AdminModule contains only an empty controller and service.
+- No admin seed was found.
+- No admin-creation endpoint was found.
+- Public registration creates users with the default traveler role.
+- Login verifies credentials and sets an HTTP-only access_token cookie.
+- Airline creation requires the admin role.
+
+Result:
+Protected admin tests require an existing admin account or an approved
+admin-seeding procedure. No code was changed during this audit.
+
+============================================================
+ENTRY 017 — FLT-02 AIRPORT REFERENCE DATA
+============================================================
+
+Timestamp: 2026-11-06 19:08–19:11
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirement: FLT-02.
+
+Prompt summary:
+Implement the airport reference-data foundation without inventing airport
+records when the official dataset is unavailable.
+
+Work performed:
+- Added the Airport Mongoose schema.
+- Added IATA code, name, city, country and IANA timezone fields.
+- Registered the Airport model in ReferenceDataModule.
+- Added GET /api/reference-data/airports.
+- Added GET /api/reference-data/airports/:iataCode.
+- Normalized IATA codes to uppercase.
+- Rejected codes that are not exactly three letters.
+- Added no airport mutation endpoints.
+- Deferred official dataset seeding because the dataset was unavailable.
+
+Verification:
+- Backend build passed.
+- MongoDB-backed startup passed.
+- Airport list returned HTTP 200 with [].
+- CAI lookup returned HTTP 200 with no record.
+- Invalid CA lookup returned HTTP 400.
+
+Result:
+FLT-02 schema and read-only API are implemented and endpoint-tested.
+Official dataset loading remains pending Member 8 integration.
+
+============================================================
+ENTRY 018 — FLT-03 FLIGHT SCHEMA DESIGN
+============================================================
+
+Timestamp: 2026-11-06 19:29
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirements: FLT-03, FLT-04, FLT-05, FLT-06, FLT-11 and FLT-17.
+
+Prompt summary:
+Review and approve a Flight schema design against the official project
+requirements before implementation.
+
+Approved design:
+- Airline reference.
+- Normalized flight number.
+- Departure and arrival Airport references.
+- UTC departure and arrival instants.
+- Normalized departureLocalDate in YYYY-MM-DD format.
+- Scheduled and Cancelled status.
+- Bounded embedded cabin inventory.
+- Duration derived from UTC dates.
+
+Required safeguards:
+- Convert local airport times using IANA timezones.
+- Reject identical airports.
+- Reject past departure.
+- Reject arrival before or equal to departure.
+- Enforce airline, flight-number and local-date uniqueness.
+- Enforce moderator ownership in services and guards.
+
+Booking references, passengers, booked seats and held seats were excluded
+because Member 4 owns the booking and hold lifecycle.
+
+Result:
+The design was approved for implementation. No code was written in this entry.
+
+============================================================
+ENTRY 019 — FLT-03 FLIGHT CREATION IMPLEMENTATION
+============================================================
+
+Timestamp: 2026-11-06 19:45–19:47
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related requirement: FLT-03.
+
+Prompt summary:
+Implement flight creation using the existing Airline and Airport models.
+Store schedule instants in UTC, validate airport references and schedule
+rules, prevent duplicate flights and restrict creation to an assigned
+airline moderator.
+
+Work performed:
+- Added the Flight Mongoose schema.
+- Added CreateFlightDto.
+- Registered Flight and Airline models in FlightsModule.
+- Imported AuthModule, UsersModule and ReferenceDataModule.
+- Added POST /api/flights.
+- Converted local airport date-times to UTC using IANA timezones.
+- Stored departure and arrival as UTC dates.
+- Stored departureLocalDate for duplicate prevention.
+- Added a unique airline/flight-number/local-date index.
+- Validated airline and airport existence.
+- Rejected identical airports.
+- Rejected past departure.
+- Rejected invalid local date-times.
+- Rejected arrival before or equal to departure.
+- Restricted creation to the authenticated moderator's assigned airline.
+- Added duplicate database-error handling.
+
+A module dependency issue was found during startup. FlightsModule needed
+UsersModule so JwtAuthGuard could resolve UsersService. UsersModule was
+imported without changing authentication behavior.
+
+Verification:
+- Backend build passed.
+- MongoDB-backed startup passed.
+- POST /api/flights route registration passed.
+- Unauthenticated POST /api/flights returned HTTP 401.
+- Airport list returned HTTP 200 with [].
+
+Limitations:
+Full successful creation, duplicate-record testing and real timezone
+verification remain pending official airport seed data and an authenticated
+assigned moderator account.
+
+Result:
+FLT-03 is implemented, build-passed and partially endpoint-tested.
+
+============================================================
+CURRENT STATUS — 2026-11-06
+============================================================
+
+FLT-01:
+- Airline implementation present.
+- MongoDB connection verified.
+- Public airline listing verified.
+- Protected admin/moderator tests pending admin access.
+
+FLT-02:
+- Airport schema implemented.
+- Read-only airport API implemented and tested.
+- Official airport dataset pending Member 8 integration.
+
+FLT-03:
+- Flight schema and creation endpoint implemented.
+- Backend build passed.
+- MongoDB startup passed.
+- Unauthenticated protection tested.
+- Valid creation and duplicate tests pending airport seed data and an
+  authenticated assigned moderator.
+
+Next:
+Continue FLT-03 acceptance testing when airport data and moderator access are
+available, then implement FLT-04 cabin categories and inventory.
+============================================================
+
+============================================================
