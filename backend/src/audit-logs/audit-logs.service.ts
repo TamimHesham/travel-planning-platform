@@ -1,3 +1,21 @@
+import type { ClientSession } from 'mongoose';
+import { AuditAction, AuditTargetType } from './dto/audit-log.dto';
+
+export interface CreateAuditLogDto {
+  action: string;
+  performedBy: string;
+  targetUserId?: string;
+  details?: Record<string, unknown>;
+  ipAddress?: string;
+}
+
+const legacyActions: Record<string, AuditAction> = {
+  USER_SUSPENDED: AuditAction.SUSPEND,
+  USER_REACTIVATED: AuditAction.REACTIVATE,
+  USER_PASSWORD_RESET: AuditAction.RESET_PASSWORD,
+  MODERATOR_CREATED: AuditAction.CREATE,
+};
+
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainToInstance } from 'class-transformer';
@@ -49,10 +67,10 @@ function response(
 ): AuditLogResponseDto {
   return {
     id: log._id.toString(),
-    actorId: log.actorId.toString(),
-    action: log.action,
-    targetType: log.targetType,
-    targetId: log.targetId.toString(),
+    actorId: log.actorId?.toString() ?? log.performedBy ?? '',
+    action: legacyActions[log.action] ?? log.action,
+    targetType: log.targetType ?? (String(log.action) === 'MODERATOR_CREATED' ? AuditTargetType.MODERATOR : AuditTargetType.USER),
+    targetId: log.targetId?.toString() ?? log.targetUserId ?? '',
     createdAt: log.createdAt,
   };
 }
@@ -125,6 +143,100 @@ export class AuditLogsService {
       page,
       pageSize: 10,
       totalPages: Math.ceil(total / 10),
+    };
+  }
+
+  async create(
+    data: CreateAuditLogDto,
+    session?: ClientSession,
+  ): Promise<AuditLog> {
+    if (
+      !Types.ObjectId.isValid(data.performedBy) ||
+      !data.targetUserId ||
+      !Types.ObjectId.isValid(data.targetUserId)
+    ) {
+      throw new BadRequestException('Invalid audit actor or target');
+    }
+
+    const action =
+      legacyActions[data.action] ??
+      Object.values(AuditAction).find((value) => value === data.action);
+
+    if (!action) {
+      throw new BadRequestException('Unsupported audit action');
+    }
+
+    const assignedProviderId = data.details?.assignedProviderId;
+
+    const entry = {
+      actorId: new Types.ObjectId(data.performedBy),
+      action,
+      targetType:
+        data.action === 'MODERATOR_CREATED'
+          ? AuditTargetType.MODERATOR
+          : AuditTargetType.USER,
+      targetId: new Types.ObjectId(data.targetUserId),
+      legacyAction: data.action,
+      performedBy: data.performedBy,
+      targetUserId: data.targetUserId,
+      ...(typeof assignedProviderId === 'string'
+        ? { details: { assignedProviderId } }
+        : {}),
+      ...(typeof data.ipAddress === 'string'
+        ? { ipAddress: data.ipAddress }
+        : {}),
+    };
+
+    if (session) {
+      const [log] = await this.model.create([entry], { session });
+      return log;
+    }
+
+    return this.model.create(entry);
+  }
+
+  async findAll(page = 1, limit = 10) {
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isSafeInteger((page - 1) * limit)
+    ) {
+      throw new BadRequestException('Invalid audit pagination');
+    }
+
+    const [logs, total] = await Promise.all([
+      this.model
+        .find({})
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.model.countDocuments({}).exec(),
+    ]);
+
+    return {
+      data: logs.map((log) => ({
+        _id: log._id,
+        action: log.legacyAction ?? log.action,
+        performedBy: log.performedBy ?? log.actorId?.toString(),
+        targetUserId: log.targetUserId ?? log.targetId?.toString(),
+        actorId: log.actorId,
+        targetType: log.targetType,
+        targetId: log.targetId,
+        details: log.details,
+        ipAddress: log.ipAddress,
+        createdAt: log.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
     };
   }
 }

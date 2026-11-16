@@ -26,6 +26,21 @@ export class AuditLog {
 
   @Prop({ type: Date, required: true, default: Date.now, immutable: true })
   createdAt: Date;
+
+  @Prop({ type: String, immutable: true })
+  legacyAction?: string;
+
+  @Prop({ type: String, immutable: true })
+  performedBy?: string;
+
+  @Prop({ type: String, immutable: true })
+  targetUserId?: string;
+
+  @Prop({ type: Object, immutable: true })
+  details?: { assignedProviderId?: string };
+
+  @Prop({ type: String, immutable: true })
+  ipAddress?: string;
 }
 
 export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);

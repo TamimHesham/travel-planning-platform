@@ -1,3 +1,4 @@
+import { Airport } from './schemas/airport.schema';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -13,9 +14,10 @@ export class ReferenceDataService {
     @InjectModel(City.name) private readonly cityModel: Model<City>,
     @InjectModel(Attraction.name)
     private readonly attractionModel: Model<Attraction>,
+    @InjectModel(Airport.name) private readonly airportModel: Model<Airport>,
   ) {}
 
-  // GEN-12: Airports belong to Member 2. No airport model is registered here.
+  // Airport reads are shared here; country/city/attraction seeding remains separate.
   async seed(data: unknown) {
     try {
       validateReferenceData(data);
@@ -52,5 +54,26 @@ export class ReferenceDataService {
       cities: data.cities.length,
       attractions: data.attractions.length,
     };
+  }
+
+  async findAllAirports() {
+    return this.airportModel
+      .find()
+      .sort({ iataCode: 1 })
+      .exec();
+  }
+
+  async findAirportByIataCode(iataCode: string) {
+    const normalizedCode = iataCode.trim().toUpperCase();
+
+    if (!/^[A-Z]{3}$/.test(normalizedCode)) {
+      throw new BadRequestException(
+        'IATA code must contain exactly three letters',
+      );
+    }
+
+    return this.airportModel
+      .findOne({ iataCode: normalizedCode })
+      .exec();
   }
 }

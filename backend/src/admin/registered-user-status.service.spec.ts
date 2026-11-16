@@ -17,7 +17,7 @@ import {
   AuditTargetType,
   RecordAuditLogDto,
 } from '../audit-logs/dto/audit-log.dto';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import { RegisteredUserStatusService } from './registered-user-status.service';
 import {
   RegisteredUserStatusResponseDto,

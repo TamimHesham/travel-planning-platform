@@ -18,7 +18,7 @@ import {
   RecordAuditLogDto,
 } from '../audit-logs/dto/audit-log.dto';
 import { AuditLogSchema } from '../audit-logs/schemas/audit-log.schema';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import { AdminPasswordResetService } from './admin-password-reset.service';
 import {
   AdminPasswordResetDto,

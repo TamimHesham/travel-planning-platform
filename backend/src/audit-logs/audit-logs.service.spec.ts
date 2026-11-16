@@ -236,14 +236,101 @@ describe('GEN-07 audit logging (mock database)', () => {
   it('provides Swagger models and an append-only service surface', () => {
     expect(
       Object.getOwnPropertyNames(AuditLogsService.prototype).sort(),
-    ).toEqual(['constructor', 'list', 'record']);
+    ).toEqual(['constructor', 'create', 'findAll', 'list', 'record']);
     expect(Object.keys(AuditLogSchema.paths).sort()).toEqual([
       '_id',
       'action',
       'actorId',
       'createdAt',
+      'details',
+      'ipAddress',
+      'legacyAction',
+      'performedBy',
       'targetId',
       'targetType',
+      'targetUserId',
     ]);
+  });
+});
+
+describe('merged audit compatibility', () => {
+  it('keeps transaction sessions and excludes arbitrary metadata', async () => {
+    const model = {
+      create: jest.fn().mockResolvedValue([{}]),
+    };
+    const service = new AuditLogsService(
+      model as unknown as Model<AuditLog>,
+    );
+    const session = {} as import('mongoose').ClientSession;
+
+    await service.create(
+      {
+        action: 'MODERATOR_CREATED',
+        performedBy: actorId,
+        targetUserId: targetId,
+        details: {
+          assignedProviderId: targetId,
+          password: 'must-not-be-stored',
+        },
+      },
+      session,
+    );
+
+    expect(model.create).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          actorId: new Types.ObjectId(actorId),
+          targetId: new Types.ObjectId(targetId),
+          action: AuditAction.CREATE,
+          legacyAction: 'MODERATOR_CREATED',
+          targetType: AuditTargetType.MODERATOR,
+          details: { assignedProviderId: targetId },
+        }),
+      ],
+      { session },
+    );
+
+    expect(JSON.stringify(model.create.mock.calls))
+      .not.toContain('must-not-be-stored');
+  });
+
+  it('preserves older account audit records in the existing listing API', async () => {
+    const oldLog = {
+      _id: new Types.ObjectId(),
+      action: 'USER_SUSPENDED',
+      performedBy: actorId,
+      targetUserId: targetId,
+      createdAt: new Date(),
+    };
+
+    const query = {
+      sort: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([oldLog]),
+    };
+
+    const model = {
+      find: jest.fn().mockReturnValue(query),
+      countDocuments: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(1),
+      }),
+    };
+
+    const service = new AuditLogsService(
+      model as unknown as Model<AuditLog>,
+    );
+
+    const result = await service.findAll();
+
+    expect(result.data[0]).toEqual(
+      expect.objectContaining({
+        action: 'USER_SUSPENDED',
+        performedBy: actorId,
+        targetUserId: targetId,
+      }),
+    );
+    expect(result.pagination.total).toBe(1);
   });
 });

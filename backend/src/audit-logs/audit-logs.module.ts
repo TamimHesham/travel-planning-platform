@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+
 import { AuditLogsController } from './audit-logs.controller';
 import { AuditLogsService } from './audit-logs.service';
-import { MongooseModule } from '@nestjs/mongoose';
-import { AuditLog, AuditLogSchema } from './schemas/audit-log.schema';
+import {
+  AuditLog,
+  AuditLogSchema,
+} from './schemas/audit-log.schema';
 
 @Module({
   imports: [

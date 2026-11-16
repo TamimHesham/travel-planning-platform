@@ -1,100 +1,57 @@
-import { Transform, Exclude } from 'class-transformer';
-import { Equals, IsEnum, IsMongoId } from 'class-validator';
-import { ApiProperty, PickType } from '@nestjs/swagger';
-import { RegisterDto } from '../../auth/dto/register.dto';
+import { Transform } from 'class-transformer';
+import {
+  IsEmail,
+  IsIn,
+  IsMongoId,
+  IsNotEmpty,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+
 import { UserRole } from '../../users/schemas/user.schema';
 
-// ACC-13 request discriminator only: this is not a new persisted UserRole.
-export enum ModeratorProviderType {
-  AIRLINE = 'airline',
-  HOTEL = 'hotel',
-}
-
-// Reuse Member 1's existing name/email/password validation, never registration
-// itself: that method currently creates travelers and requires guest consent.
-export class CreateModeratorDto extends PickType(RegisterDto, [
-  'firstName',
-  'lastName',
-  'email',
-  'password',
-] as const) {
-  @ApiProperty({ maxLength: 50 })
-  @Transform(({ value }: { value: unknown }) =>
+export class CreateModeratorDto {
+  @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
   )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
   firstName: string;
 
-  @ApiProperty({ maxLength: 50 })
-  @Transform(({ value }: { value: unknown }) =>
+  @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
   )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
   lastName: string;
 
-  @ApiProperty({ format: 'email' })
-  @Transform(({ value }: { value: unknown }) =>
+  @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
+  @IsEmail()
   email: string;
 
-  @ApiProperty({
-    format: 'password',
-    writeOnly: true,
-    minLength: 8,
-    maxLength: 128,
-    description:
-      'Admin-set temporary password. Uses Member 1 password rules. Never returned or logged.',
-  })
-  @Exclude({ toPlainOnly: true })
-  password: string;
+  @IsIn([
+    UserRole.HOTEL_MODERATOR,
+    UserRole.AIRLINE_MODERATOR,
+  ])
+  role: UserRole;
 
-  @ApiProperty({
-    enum: [UserRole.MODERATOR],
-    description:
-      'Existing generic owner role only; providerType selects airline/hotel intent. Persistent role/assignment integration is blocked.',
-  })
-  @Equals(UserRole.MODERATOR)
-  role: UserRole.MODERATOR;
-
-  @ApiProperty({
-    enum: ModeratorProviderType,
-    description:
-      'Exactly one provider category; this does not implement provider authorization.',
-  })
-  @IsEnum(ModeratorProviderType)
-  providerType: ModeratorProviderType;
-
-  @ApiProperty({
-    description:
-      'Exactly one hotel or airline ID, interpreted using providerType; existence verification is blocked.',
-  })
   @IsMongoId()
-  providerId: string;
-}
+  assignedProviderId: string;
 
-// Future response shape only. No successful response is returned while blocked.
-export class CreatedModeratorResponseDto {
-  @ApiProperty()
-  id: string;
-
-  @ApiProperty()
-  name: string;
-
-  @ApiProperty({ format: 'email' })
-  email: string;
-
-  @ApiProperty({ enum: [UserRole.MODERATOR] })
-  role: UserRole.MODERATOR;
-
-  @ApiProperty({ enum: ModeratorProviderType })
-  providerType: ModeratorProviderType;
-
-  @ApiProperty()
-  providerId: string;
-
-  @ApiProperty({
-    enum: [true],
-    description:
-      'Creation must guarantee a password change on first login before this success model can be used.',
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  @Matches(/[A-Za-z]/, {
+    message: 'Temporary password must contain at least one letter',
   })
-  mustChangePassword: boolean;
+  @Matches(/[0-9]/, {
+    message: 'Temporary password must contain at least one digit',
+  })
+  temporaryPassword: string;
 }

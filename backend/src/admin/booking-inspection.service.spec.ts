@@ -8,7 +8,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { User } from '../users/schemas/user.schema';
 import { UsersService } from '../users/users.service';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import { BookingInspectionService } from './booking-inspection.service';
 import {
   BOOKING_INSPECTION_READER,

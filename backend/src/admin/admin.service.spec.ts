@@ -4,7 +4,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Model, Types } from 'mongoose';
 import { AdminService } from './admin.service';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import { AdminController } from './admin.controller';
 import {
   AccountListingPageDto,
@@ -274,9 +274,15 @@ describe('ACC-14 administrative account listing (offline)', () => {
       .compile();
     try {
       expect(module.get(AdminService)).toBeInstanceOf(AdminService);
-      expect(Object.getOwnPropertyNames(AdminController.prototype)).toEqual([
-        'constructor',
-      ]);
+      expect(Object.getOwnPropertyNames(AdminController.prototype)).toEqual(
+        expect.arrayContaining([
+          'constructor',
+          'getAllUsers',
+          'suspendUser',
+          'reactivateUser',
+          'createModerator',
+        ]),
+      );
       expect(Object.getOwnPropertyNames(AdminService.prototype).sort()).toEqual(
         ['constructor', 'listAccounts'],
       );

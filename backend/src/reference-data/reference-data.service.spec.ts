@@ -16,15 +16,16 @@ describe('GEN-12 reference data service (mock models, no database)', () => {
     ['Country', 'City', 'Attraction'].forEach((name, index) => {
       builder.overrideProvider(getModelToken(name)).useValue(models[index]);
     });
-    // This module cannot compile offline if a fourth model/connection is added.
+    // Mock every merged model so this test never connects to a database.
+    builder.overrideProvider(getModelToken('Airport')).useValue({});
     const module = await builder.compile();
     return { module, models, service: module.get(ReferenceDataService) };
   }
 
-  it('registers only three models and writes validated non-airport records', async () => {
+  it('registers the merged models and seeds only validated non-airport records', async () => {
     const { module, models, service } = await setup();
     try {
-      expect(() => module.get(getModelToken('Airport'))).toThrow();
+      expect(module.get(getModelToken('Airport'))).toBeDefined();
       const data = loadReferenceData();
       const result = await service.seed(data);
       expect(result).toEqual({

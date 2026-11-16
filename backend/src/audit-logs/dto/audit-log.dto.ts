@@ -12,6 +12,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 // GEN-07: Events are supplied only by authorized backend admin operations.
 export enum AuditAction {
+  CREATE = 'create',
   // ACC-07a: Identifies the operation only; never contains password data.
   RESET_PASSWORD = 'reset_password',
   SUSPEND = 'suspend',

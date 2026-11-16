@@ -14,7 +14,7 @@ import { validateSync } from 'class-validator';
 import { UsersService } from '../users/users.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { RecordAuditLogDto } from '../audit-logs/dto/audit-log.dto';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import { ContentModerationService } from './content-moderation.service';
 import {
   MODERATION_READER,

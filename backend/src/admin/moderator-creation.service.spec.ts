@@ -9,12 +9,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { instanceToPlain, plainToInstance } from 'class-transformer';
 import { UsersService } from '../users/users.service';
 import { User, UserRole } from '../users/schemas/user.schema';
-import { AdminModule } from './admin.module';
+import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
 import {
   CreateModeratorDto,
   CreatedModeratorResponseDto,
   ModeratorProviderType,
-} from './dto/create-moderator.dto';
+} from './dto/pending-create-moderator.dto';
 import { ModeratorCreationService } from './moderator-creation.service';
 
 // Synthetic test input only; never reads credentials from configuration.

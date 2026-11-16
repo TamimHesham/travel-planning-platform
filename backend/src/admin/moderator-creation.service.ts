@@ -7,7 +7,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { UsersService } from '../users/users.service';
-import { CreateModeratorDto } from './dto/create-moderator.dto';
+import { CreateModeratorDto } from './dto/pending-create-moderator.dto';
 
 @Injectable()
 export class ModeratorCreationService {
