@@ -11,7 +11,6 @@ async function bootstrap() {
   dns.setServers(['8.8.8.8']);
 
   const app = await NestFactory.create(AppModule);
-
   app.use(cookieParser());
   app.setGlobalPrefix('api');
 
@@ -26,13 +25,12 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Travel Planning Platform API')
     .setDescription(
-      'Milestone 1 backend API. Log in through POST /api/auth/login ' +
-        'using Try it out. Authentication cookies are sent automatically ' +
-        'with subsequent requests from the same browser. ' +
-        'The admin booking overview currently awaits booking-module integration.',
+      'API documentation for the travel planning and booking platform. ' +
+        'Log in through POST /api/auth/login; authentication cookies are sent ' +
+        'with subsequent requests from this browser.',
     )
     .setVersion('1.0')
-    .addCookieAuth('access_token')
+    .addCookieAuth('access_token', { type: 'apiKey', in: 'cookie' }, 'access_token')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

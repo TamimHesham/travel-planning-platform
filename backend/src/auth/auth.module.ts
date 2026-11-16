@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { UsersModule } from '../users/users.module';
+import { JwtCookieAuthGuard } from './guards/jwt-cookie-auth.guard';
 
 @Module({
   imports: [
@@ -32,8 +33,7 @@ import { UsersModule } from '../users/users.module';
   ],
 
   controllers: [AuthController],
-
-  providers: [AuthService, JwtAuthGuard, RolesGuard],
-exports: [JwtAuthGuard, RolesGuard, JwtModule],
+  providers: [AuthService, JwtCookieAuthGuard, JwtAuthGuard, RolesGuard],
+  exports: [JwtModule, JwtCookieAuthGuard, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}
