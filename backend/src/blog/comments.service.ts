@@ -7,7 +7,7 @@ import { PaginationDto } from './dto/query-posts.dto';
 import { Comment, CommentDocument } from './schemas/comment.schema';
 import { Post, PostDocument, PostStatus } from './schemas/post.schema';
 
-const AUTHOR_FIELDS = 'name firstName lastName username profilePicture avatar';
+const AUTHOR_FIELDS = 'name firstName lastName username profilePicture avatar status';
 
 @Injectable()
 export class CommentsService {
@@ -50,7 +50,16 @@ export class CommentsService {
         .populate('author', AUTHOR_FIELDS),
       this.commentModel.countDocuments(filter),
     ]);
-    return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    const visibleData = data.map((comment) => {
+      const value = comment.toObject() as any;
+      if (!value.author || value.author.status === 'deleted') {
+        value.author = { name: 'Deleted user', firstName: 'Deleted user', lastName: '' };
+      } else {
+        delete value.author.status;
+      }
+      return value;
+    });
+    return { data: visibleData, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
   async update(commentId: string, userId: string, dto: UpdateCommentDto) {

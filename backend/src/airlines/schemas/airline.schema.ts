@@ -5,6 +5,10 @@ export type AirlineDocument = HydratedDocument<Airline>;
 
 @Schema({ timestamps: true })
 export class Airline {
+  @Prop({ type: Number, default: 0, select: false })
+  bookingFence: number;
+  @Prop({ type: Boolean, default: true, index: true })
+  isActive: boolean;
   @Prop({
     required: true,
     trim: true,

@@ -34,6 +34,8 @@ export const HotelPolicySchema = SchemaFactory.createForClass(HotelPolicy);
 
 @Schema({ timestamps: true })
 export class Hotel {
+  @Prop({ type: Number, default: 0, select: false })
+  bookingFence: number;
   @Prop({ required: true, trim: true, maxlength: 120 })
   name: string;
 
@@ -70,10 +72,10 @@ export class Hotel {
   @Prop({
     type: Types.ObjectId,
     ref: 'User',
-    required: true,
+    default: null,
     index: true,
   })
-  moderatorId: Types.ObjectId;
+  moderatorId: Types.ObjectId | null;
 
   @Prop({ type: Boolean, default: true, index: true })
   isActive: boolean;

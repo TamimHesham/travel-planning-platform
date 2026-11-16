@@ -84,14 +84,15 @@ export class AuditLogsService {
   // GEN-07: Internal only. Caller must supply the authenticated admin ID after
   // successful authorization. No public logging endpoint or client-supplied actor.
   // Failures propagate; callers must not silently report an audited success.
-  async record(input: unknown): Promise<AuditLogResponseDto> {
+  async record(input: unknown, session?: ClientSession): Promise<AuditLogResponseDto> {
     const dto = validated(RecordAuditLogDto, input);
-    const log = await this.model.create({
+    const entry = {
       actorId: new Types.ObjectId(dto.actorId),
       action: dto.action,
       targetType: dto.targetType,
       targetId: new Types.ObjectId(dto.targetId),
-    });
+    };
+    const log = session ? (await this.model.create([entry], { session }))[0] : await this.model.create(entry);
     return response(log);
   }
 

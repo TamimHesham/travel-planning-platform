@@ -1,0 +1,55 @@
+Task 1 verification - 16 November 2026
+
+Source requirements:
+Final_ SP1_Reviewed_Requirements.xlsx, Mandatory sheet, and SW description.pdf.
+
+AUTOMATED VERIFICATION
+- Backend build passed.
+- 23 suites passed: 535 tests, zero failures.
+- Transfer into the Git repository verified using normalized file hashes.
+
+LIVE VERIFICATION AGAINST THE LOCAL SERVER AND ATLAS DATABASE
+- Account smoke checks passed: registration, authentication, admin restrictions,
+  temporary password reset, forced password change, session invalidation,
+  suspension/reactivation, notifications, deactivation and audit persistence.
+- Hotel and airline moderator/provider checks passed: provider validation,
+  assignments, forced password change, cross-provider restrictions, independent
+  account/provider status changes, notifications and audit records.
+- Upcoming confirmed flight and hotel fixtures blocked deactivation with 409.
+  Account, session, bookings and public content remained intact.
+- Non-confirmed fixtures did not block deactivation. Public content was hidden
+  and the session was revoked.
+- Successful login reset failed attempts. Five failures created a 15-minute
+  lockout, and the correct password was rejected while locked.
+- Login succeeded after simulating expiry on the disposable account.
+- Authenticated requests succeeded at 29 minutes of simulated inactivity and
+  failed at 31 minutes.
+- Profile changes persisted. Invalid phone/currency updates and role escalation
+  were rejected.
+- Comments and reviews retained their content and displayed Deleted user after
+  their author deactivated.
+- A populated combined flight/hotel booking overview passed value, pagination,
+  type/status/date filtering and reversed-date rejection checks.
+- Populated provider-scoped booking inspection passed.
+- Active test providers appeared in real flight/hotel search results.
+- Deactivation removed their listings from search and rejected booking requests
+  specifically because the providers were inactive.
+- Confirmed booking fixtures remained accessible and confirmed.
+- Reactivation restored search visibility.
+- Test fixture cleanup completed, including the earlier leftover test account.
+
+SETUP FINDING
+The database initially lacked usable currency reference data. The repository's
+reference seed ran successfully: 8 countries, 8 cities and 8 attractions.
+This verifies that seed execution, not completeness against every official dataset.
+
+SCOPE AND LIMITS
+Booking/review fixtures were used for targeted account and reporting rules.
+These checks do not establish successful Stripe payments, actual paid-booking
+creation, complete inventory workflows or concurrency stress behavior.
+Time boundaries were tested by changing timestamps on disposable accounts.
+Production HTTPS Secure-cookie behavior was not tested on local HTTP.
+ACC-10 guest redirect/return behavior belongs to the frontend milestone.
+
+Task 1's implemented backend workflows and the identified targeted checks passed.
+Other tasks' payment, inventory, reporting and moderation work remains separate.

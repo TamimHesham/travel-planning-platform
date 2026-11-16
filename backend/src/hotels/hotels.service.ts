@@ -57,17 +57,21 @@ export class HotelsService {
       throw new ForbiddenException('Only administrators can create hotels');
     }
 
-    const moderator = await this.usersService.findById(dto.moderatorId);
-    if (!moderator || moderator.role !== UserRole.HOTEL_MODERATOR) {
+    const moderator = dto.moderatorId ? await this.usersService.findById(dto.moderatorId) : null;
+    if (dto.moderatorId && (!moderator || moderator.role !== UserRole.HOTEL_MODERATOR)) {
       throw new BadRequestException(
         'moderatorId must identify an existing moderator',
       );
     }
 
+    if (moderator && (moderator.assignedProviderId || await this.hotelModel.exists({ moderatorId: moderator._id }))) {
+      throw new ConflictException('This moderator is already assigned to a hotel');
+    }
+
     this.validateCancellationTiers(dto.policy.cancellationTiers);
     return this.hotelModel.create({
       ...dto,
-      moderatorId: new Types.ObjectId(dto.moderatorId),
+      moderatorId: dto.moderatorId ? new Types.ObjectId(dto.moderatorId) : null,
     });
   }
 
@@ -268,7 +272,11 @@ export class HotelsService {
     ]);
 
     return {
-      data,
+      data: await Promise.all(data.map(async (review) => {
+        const value = review.toObject();
+        const user = await this.usersService.findById(String(value.userId));
+        return { ...value, authorName: !user || user.status === 'deleted' ? 'Deleted user' : `${user.firstName} ${user.lastName}` };
+      })),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -285,7 +293,7 @@ export class HotelsService {
     const filter =
       actor.role === UserRole.ADMIN
         ? {}
-        : { moderatorId: new Types.ObjectId(actor.sub) };
+        : actor.assignedProviderId ? { _id: new Types.ObjectId(actor.assignedProviderId) } : { moderatorId: new Types.ObjectId(actor.sub) };
     return this.hotelModel.find({ ...filter, isActive: true }).exec();
   }
 
@@ -307,6 +315,10 @@ export class HotelsService {
         throw new BadRequestException(
           'moderatorId must identify an existing moderator',
         );
+      }
+      if ((moderator.assignedProviderId && moderator.assignedProviderId !== hotelId) ||
+          await this.hotelModel.exists({ _id: { $ne: hotel._id }, moderatorId: moderator._id })) {
+        throw new ConflictException('This moderator is assigned to another hotel');
       }
       hotel.moderatorId = new Types.ObjectId(dto.moderatorId);
     }
@@ -591,7 +603,7 @@ export class HotelsService {
     }
     if (
       actor.role !== UserRole.ADMIN &&
-      hotel.moderatorId.toString() !== actor.sub
+      (actor.assignedProviderId ? actor.assignedProviderId !== hotelId : hotel.moderatorId?.toString() !== actor.sub)
     ) {
       throw new ForbiddenException('You are not assigned to this hotel');
     }

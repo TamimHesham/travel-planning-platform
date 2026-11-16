@@ -11,6 +11,7 @@ import { UserRole } from '../users/schemas/user.schema';
 
 export interface HotelJwtPayload {
   sub: string;
+  assignedProviderId?: string | null;
   role: UserRole;
 }
 

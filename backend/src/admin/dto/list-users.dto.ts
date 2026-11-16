@@ -10,10 +10,7 @@ import {
 
 import { Type } from 'class-transformer';
 
-import {
-  UserRole,
-  UserStatus,
-} from '../../users/schemas/user.schema';
+import { UserRole, UserStatus } from '../../users/schemas/user.schema';
 
 export class ListUsersDto {
   // Pagination
@@ -26,8 +23,8 @@ export class ListUsersDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(100)
+  @Min(10)
+  @Max(10)
   limit: number = 10;
 
   // Search by name or email

@@ -63,7 +63,8 @@ export class CreateHotelDto {
   @Type(() => HotelPolicyDto)
   policy: HotelPolicyDto;
 
-  @ApiProperty({ description: 'ID of the assigned moderator' })
+  @ApiPropertyOptional({ description: 'Optional existing moderator; a moderator can be created after the hotel' })
+  @IsOptional()
   @IsMongoId()
-  moderatorId: string;
+  moderatorId?: string;
 }

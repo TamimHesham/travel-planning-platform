@@ -243,7 +243,7 @@ export class FlightsService {
 
     const departureLocalDate = searchDto.departureDate.slice(0, 10);
     const airlines = await this.airlineModel
-      .find()
+      .find({ isActive: { $ne: false } })
       .select('_id name code')
       .lean()
       .exec();

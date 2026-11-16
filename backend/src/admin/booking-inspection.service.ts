@@ -97,6 +97,11 @@ export class BookingInspectionService {
   // ACC-17: Internal only. The future route requires Member 1's admin guards.
   async listBookings(
     input: unknown = {},
+    scope?: {
+      type: InspectionBookingType;
+      providerId: string;
+      flightId?: string;
+    },
   ): Promise<AdministrativeBookingPageDto> {
     if (
       !input ||
@@ -123,7 +128,18 @@ export class BookingInspectionService {
     if (dto.from && dto.to && dto.from > dto.to)
       throw new BadRequestException('from must not be after to');
     const page = dto.page ?? 1;
+    if (scope && dto.type && dto.type !== scope.type)
+      throw new BadRequestException(
+        'Booking type does not match this provider endpoint',
+      );
     const query: BookingInspectionReadRequest = {
+      ...(scope
+        ? {
+            type: scope.type,
+            providerId: scope.providerId,
+            ...(scope.flightId ? { flightId: scope.flightId } : {}),
+          }
+        : {}),
       ...(dto.type ? { type: dto.type } : {}),
       ...(dto.status ? { status: dto.status } : {}),
       ...(dto.from ? { from: dto.from } : {}),

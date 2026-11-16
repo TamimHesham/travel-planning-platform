@@ -19,6 +19,8 @@ export enum UserStatus {
 
 @Schema({ timestamps: true })
 export class User {
+  @Prop({ type: Number, default: 0, select: false })
+  bookingFence: number;
   @Prop({ required: true, trim: true })
   firstName: string;
 
