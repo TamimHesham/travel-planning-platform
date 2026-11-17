@@ -610,7 +610,7 @@ The generated code was placed in backend/src/blog and reviewed before use.
 
 A TypeScript error about the Express Response type was fixed by using "import type".
 
-Protected routes use BlogAuthGuard in blog/auth-bridge.ts, to be connected to Member 1's JWT guard when it is merged.
+Protected routes use JwtAuthGuard from the auth module; post details use an optional-auth wrapper (OptionalJwtAuthGuard in blog/auth-bridge.ts) so authors can open their own drafts.
 
 The code was committed on feature/BLG-01-blog-posts and submitted as a pull request to develop.
 
@@ -618,7 +618,7 @@ Verification:
 
 npm run build completes with no errors.
 
-Testing through Swagger is pending until the authentication guards and Swagger setup are merged into develop.
+Tested through Swagger on November 17, 2026: register, login, create post, comment, like with duplicate-like rejection, and image upload with file serving.
 
 ============================================================
 ENTRY 10 — LOCAL SETUP AND GIT WORKFLOW HELP
