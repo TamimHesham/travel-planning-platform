@@ -57,6 +57,37 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Hotel API (Member 3)
+
+Swagger documentation is available at `http://localhost:3000/api/docs`.
+
+Hotel search requires `checkIn` and `checkOut`; check-in must be today or later and check-out must follow check-in. `guests` and `numberOfRooms` default to `1`. A room is one individually bookable room document; its MongoDB `_id` is the booking room ID, and its room number/name is unique within its hotel.
+
+Public endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/hotels` | Search by `city`, `country`, dates, `guests`, `numberOfRooms`, inclusive `minPrice`/`maxPrice`, and `minAverageRating`; sort by price or average rating and paginate. Results require enough individually bookable rooms whose combined capacity covers the guests. |
+| `GET` | `/api/hotels/:hotelId` | Get an active hotel profile, including photos, amenities, check-in/out, cancellation tiers, and average-rating fields. Pass both dates to include available rooms. |
+| `GET` | `/api/hotels/:hotelId/availability` | List rooms bookable and unreserved for the requested full stay, with nightly price and total stay price. |
+| `GET` | `/api/hotels/:hotelId/reviews` | List hotel ratings/reviews newest first with pagination. |
+| `POST` | `/api/hotels/:hotelId/reviews` | Submit one rating and optional review for a completed reservation. |
+| `PATCH` | `/api/hotels/:hotelId/reviews/:reviewId` | Edit your own review. |
+| `DELETE` | `/api/hotels/:hotelId/reviews/:reviewId` | Delete your own review. |
+| `GET` | `/api/hotels/media/:filename` | Serve an uploaded hotel photo. |
+| `POST` | `/api/hotels/:hotelId/photos` | Moderator/admin upload of up to five JPG/PNG photos, 5 MB each. |
+
+Hotel creation and moderator management require an active user's JWT cookie. An administrator creates a hotel and assigns an existing moderator through `POST /api/hotels`; only that moderator (or an administrator) can manage the hotel's rooms, prices, policy, bookable periods, and blocked periods. Room creation takes `roomNumber`, `roomType`, `bedCount`, `capacity`, and a positive `pricePerNight`. Hotel policy cancellation tiers use unique `daysBeforeCheckIn` thresholds and `refundPercentage`; the applicable tier is the highest threshold not exceeding the days before check-in, or zero refund if none applies.
+
+Bookable and blocked periods use an inclusive `startDate` and exclusive `endDate`. Bookable ranges must not overlap, and changing availability or blocking/deactivating a room is rejected when it conflicts with pending or confirmed reservations. Hotel search and room availability exclude active holds and confirmed room-night claims. Room status and reservation listing endpoints are available to the assigned moderator (and administrators):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/hotels/:hotelId/rooms/status` | Return each room's status for the date range as available, booked (with reservation references), or blocked. |
+| `GET` | `/api/hotels/:hotelId/reservations?page=1` | List a hotel's reservations with pagination. |
+
+Review creation requires a completed reservation belonging to the signed-in traveler; each reservation can be reviewed once. Authors can edit or delete their own review, and hotel average rating/count are recalculated after each change. The booking service uses the same hotel availability records for bookable periods and blocks, and snapshots the nested check-in/out and cancellation policy when a reservation is created.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

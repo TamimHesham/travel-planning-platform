@@ -12,6 +12,9 @@ node_modules/
 dist/
 **/dist/
 
+# Uploaded media
+backend/uploads/
+
 # Logs
 *.log
 npm-debug.log*
@@ -23,3 +26,5 @@ npm-debug.log*
 # Operating system files
 .DS_Store
 Thumbs.db
+# TypeScript incremental build cache
+*.tsbuildinfo

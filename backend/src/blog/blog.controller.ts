@@ -24,7 +24,7 @@ import {
 import type { Response } from 'express';
 import { existsSync } from 'fs';
 import { basename, join } from 'path';
-import { BlogAuthGuard, CurrentUserId } from './auth-bridge';
+import { BlogAuthGuard, OptionalBlogAuthGuard, CurrentUserId } from './auth-bridge';
 import { BlogService } from './blog.service';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
@@ -72,6 +72,7 @@ export class BlogController {
   }
 
   @Get('posts/:id')
+  @UseGuards(OptionalBlogAuthGuard)
   @ApiOperation({ summary: 'Get one post; drafts are visible only to the author (BLG-02)' })
   getPost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId?: string) {
     return this.blogService.getPost(id, userId);
