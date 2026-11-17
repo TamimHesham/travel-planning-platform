@@ -24,7 +24,8 @@ import {
 import type { Response } from 'express';
 import { existsSync } from 'fs';
 import { basename, join } from 'path';
-import { BlogAuthGuard, OptionalBlogAuthGuard, CurrentUserId } from './auth-bridge';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentUserId, OptionalJwtAuthGuard } from './auth-bridge';
 import { BlogService } from './blog.service';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
@@ -50,8 +51,8 @@ export class BlogController {
   ) {}
 
   @Post('posts')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Create a blog post as draft or published (BLG-01)' })
   createPost(@CurrentUserId() userId: string, @Body() dto: CreatePostDto) {
     return this.blogService.createPost(userId, dto);
@@ -64,23 +65,23 @@ export class BlogController {
   }
 
   @Get('posts/mine')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'List my own posts including drafts (BLG-03)' })
   listMyPosts(@CurrentUserId() userId: string, @Query() query: QueryPostsDto) {
     return this.blogService.listMyPosts(userId, query);
   }
 
   @Get('posts/:id')
-  @UseGuards(OptionalBlogAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get one post; drafts are visible only to the author (BLG-02)' })
   getPost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId?: string) {
     return this.blogService.getPost(id, userId);
   }
 
   @Patch('posts/:id')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Edit or publish my post (BLG-04, BLG-08)' })
   updatePost(
     @Param('id', ParseObjectIdPipe) id: string,
@@ -91,8 +92,8 @@ export class BlogController {
   }
 
   @Delete('posts/:id')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Delete my post with its comments, likes and images (BLG-04)' })
   deletePost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId: string) {
     return this.blogService.deletePost(id, userId);
@@ -105,8 +106,8 @@ export class BlogController {
   }
 
   @Post('posts/:id/comments')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Comment on a published post (BLG-05)' })
   createComment(
     @Param('id', ParseObjectIdPipe) id: string,
@@ -117,8 +118,8 @@ export class BlogController {
   }
 
   @Patch('comments/:id')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Edit my comment (BLG-07)' })
   updateComment(
     @Param('id', ParseObjectIdPipe) id: string,
@@ -129,32 +130,32 @@ export class BlogController {
   }
 
   @Delete('comments/:id')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Delete my comment (BLG-07)' })
   deleteComment(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId: string) {
     return this.commentsService.remove(id, userId);
   }
 
   @Post('posts/:id/like')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Like a post, at most once per user (BLG-06)' })
   likePost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId: string) {
     return this.blogService.likePost(id, userId);
   }
 
   @Delete('posts/:id/like')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Remove my like from a post (BLG-06)' })
   unlikePost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId: string) {
     return this.blogService.unlikePost(id, userId);
   }
 
   @Post('posts/:id/images')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -173,8 +174,8 @@ export class BlogController {
   }
 
   @Delete('posts/:id/images/:imageId')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Delete an image of my post (BLG-10)' })
   removeImage(
     @Param('id', ParseObjectIdPipe) id: string,
@@ -212,8 +213,8 @@ export class BlogController {
   }
 
   @Post('reports')
-  @UseGuards(BlogAuthGuard)
-  @ApiCookieAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Report a post or comment for admin review (GEN-09)' })
   createReport(@CurrentUserId() userId: string, @Body() dto: CreateReportDto) {
     return this.reportsService.create(userId, dto);

@@ -13,26 +13,16 @@ export function extractUserId(user: any): string | undefined {
 }
 
 @Injectable()
-export class BlogAuthGuard implements CanActivate {
-  constructor(private readonly auth: JwtAuthGuard) {}
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(private readonly jwtAuthGuard: JwtAuthGuard) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    return this.auth.canActivate(context);
-  }
-}
-
-@Injectable()
-export class OptionalBlogAuthGuard implements CanActivate {
-  constructor(private readonly auth: JwtAuthGuard) {}
-
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
-    if (!request.cookies?.access_token) {
-      // Guest requests never inherit an unverified identity from another source.
-      delete request.user;
+    try {
+      await this.jwtAuthGuard.canActivate(context);
+    } catch {
       return true;
     }
-    return this.auth.canActivate(context);
+    return true;
   }
 }
 
