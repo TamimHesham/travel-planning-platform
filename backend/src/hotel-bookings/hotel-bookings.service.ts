@@ -12,6 +12,11 @@ import { randomBytes } from 'node:crypto';
 import type { ClientSession, Connection } from 'mongoose';
 import { Model, Types } from 'mongoose';
 import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
+import { Availability } from '../hotels/schemas/availability.schema';
+import {
+  isOverlappingPeriod,
+  isWithinBookablePeriod,
+} from '../hotels/availability.utils';
 import {
   HotelBooking,
   HotelBookingStatus,
@@ -57,6 +62,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectModel(HotelBooking.name) private readonly bookingModel: Model<HotelBooking>,
     @InjectModel(HotelRoomNightClaim.name) private readonly claimModel: Model<HotelRoomNightClaim>,
+    @InjectModel(Availability.name) private readonly availabilityModel: Model<Availability>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
 
@@ -97,6 +103,25 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async isRoomBlocked(room: RecordValue, nights: Date[], session?: ClientSession): Promise<boolean> {
+    const period = {
+      startDate: nights[0],
+      endDate: new Date(nights[nights.length - 1].getTime() + DAY_MS),
+    };
+    let availabilityQuery = this.availabilityModel.findOne({
+      roomId: new Types.ObjectId(String(room._id)),
+    });
+    if (session) availabilityQuery = availabilityQuery.session(session);
+    const providerAvailability = await availabilityQuery.lean().exec();
+    if (
+      !providerAvailability ||
+      !isWithinBookablePeriod(period, providerAvailability.bookablePeriods) ||
+      providerAvailability.blockedPeriods.some((blockedPeriod) =>
+        isOverlappingPeriod(period, blockedPeriod),
+      )
+    ) {
+      return true;
+    }
+
     const blockedValues: unknown[] = [
       ...(Array.isArray(room.blockedDates) ? room.blockedDates : []),
       ...(Array.isArray(room.blockedRanges) ? room.blockedRanges : []),
@@ -205,10 +230,11 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         }).session(session).select('roomId night').lean().exec();
         if (conflictingClaims.length) throw new ConflictException('At least one selected room-night is already reserved or held');
 
-        const policy = hotel.cancellationPolicy ?? record(hotel.policies).cancellationPolicy ?? null;
+        const hotelPolicy = record(hotel.policy);
+        const policy = hotelPolicy.cancellationTiers ?? hotel.cancellationPolicy ?? record(hotel.policies).cancellationPolicy ?? null;
         const checkInOut = {
-          checkInTime: hotel.checkInTime ?? hotel.checkIn ?? null,
-          checkOutTime: hotel.checkOutTime ?? hotel.checkOut ?? null,
+          checkInTime: hotelPolicy.checkInTime ?? hotel.checkInTime ?? hotel.checkIn ?? null,
+          checkOutTime: hotelPolicy.checkOutTime ?? hotel.checkOutTime ?? hotel.checkOut ?? null,
         };
         const booking = new this.bookingModel({
           _id: bookingId,
@@ -224,7 +250,11 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           totalPrice: Math.round(totalPrice * 100) / 100,
           currency,
           priceSnapshots: snapshots,
-          cancellationPolicySnapshot: policy ? record(policy) : null,
+          cancellationPolicySnapshot: policy
+            ? Array.isArray(policy)
+              ? { cancellationTiers: policy }
+              : record(policy)
+            : null,
           checkInOutSnapshot: checkInOut,
           bookingReference: `HT-${randomBytes(6).toString('hex').toUpperCase()}`,
           status: HotelBookingStatus.PENDING_PAYMENT,
