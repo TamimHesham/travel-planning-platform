@@ -12,6 +12,7 @@ import { UsersService } from '../users/users.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AdminService } from './admin.service';
 import { BookingInspectionService } from './booking-inspection.service';
+import { FlightsService } from '../flights/flights.service';
 import { UserRole, UserStatus } from '../users/schemas/user.schema';
 import { Types } from 'mongoose';
 import { jest } from '@jest/globals';
@@ -27,6 +28,7 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
   const flightId = new Types.ObjectId().toString();
   let assignedProviderId: string | null = null;
   const listBookings = jest.fn<any>();
+  const getFlightReport = jest.fn<any>();
   const listAccounts = jest.fn<any>();
   const auditList = jest.fn<any>();
   const reset = jest.fn<any>();
@@ -66,6 +68,7 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
         },
         { provide: AdminService, useValue: { listAccounts } },
         { provide: BookingInspectionService, useValue: { listBookings } },
+        { provide: FlightsService, useValue: { getBookingReport: getFlightReport } },
         {
           provide: AuditLogsService,
           useValue: { list: auditList, create: record },
@@ -111,6 +114,7 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
       pageSize: 10,
       totalPages: 0,
     });
+    getFlightReport.mockResolvedValue({ bookings: [], availabilityByCabin: [], pagination: { page: 1, pageSize: 10, total: 0, pages: 0 } });
     listAccounts.mockResolvedValue({ items: [] });
     auditList.mockResolvedValue({ items: [] });
     reset.mockResolvedValue({
@@ -201,16 +205,12 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
       .get(`/api/flights/${flightId}/bookings`)
       .set('Cookie', 'access_token=test')
       .expect(200);
-    expect(listBookings).toHaveBeenCalledWith(expect.anything(), {
-      type: 'flight',
-      providerId,
-      flightId,
-    });
+    expect(getFlightReport).toHaveBeenCalledWith(flightId, providerId, 1);
     await request(app.getHttpServer())
       .get(`/api/flights/${flightId}/bookings?providerId=override`)
       .set('Cookie', 'access_token=test')
       .expect(400);
-    expect(listBookings).toHaveBeenCalledTimes(1);
+    expect(getFlightReport).toHaveBeenCalledTimes(1);
   });
 
   it('sets the admin-chosen password, uses the verified actor, and omits credentials', async () => {

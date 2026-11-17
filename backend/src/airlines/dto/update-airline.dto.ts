@@ -4,8 +4,10 @@ import {
   MaxLength,
   IsOptional,
 } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateAirlineDto {
+  @ApiPropertyOptional({ example: 'Example Air', maxLength: 100 })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -16,5 +18,6 @@ export class UpdateAirlineDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(10)
+  @ApiPropertyOptional({ example: 'EA', maxLength: 10 })
   code?: string;
 }

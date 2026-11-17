@@ -13,6 +13,7 @@ import { Airline, AirlineDocument } from './schemas/airline.schema';
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { UpsertCancellationPolicyDto } from './dto/cancellation-policy.dto';
+import { UpsertBaggagePolicyDto } from './dto/baggage-policy.dto';
 import {
   AirlineCancellationPolicy,
   AirlineCancellationPolicyDocument,
@@ -109,6 +110,25 @@ if (
     }
 
     return airline;
+  }
+
+  async findBaggagePolicy(airlineId: string) {
+    const airline = await this.findOne(airlineId);
+    return airline.baggagePolicy;
+  }
+
+  async upsertBaggagePolicy(
+    airlineId: string,
+    policyDto: UpsertBaggagePolicyDto,
+  ) {
+    const airline = await this.findOne(airlineId);
+    const updated = await this.airlineModel.findByIdAndUpdate(
+      airline._id,
+      { $set: { baggagePolicy: policyDto } },
+      { new: true, runValidators: true },
+    ).exec();
+    if (!updated) throw new NotFoundException('Airline not found');
+    return updated.baggagePolicy;
   }
 
   async findCancellationPolicy(airlineId: string) {

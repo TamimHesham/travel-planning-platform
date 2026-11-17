@@ -6,12 +6,14 @@ import {
   Get,
   Param,
   Patch,
+  Put,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
   UseGuards,
   Req,
   ForbiddenException,
+  Res,
 } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -22,15 +24,19 @@ import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { AssignModeratorDto } from './dto/assign-moderator.dto';
 import { airlineUploadOptions } from './config/airline-upload.config';
 import { UpsertCancellationPolicyDto } from './dto/cancellation-policy.dto';
+import { UpsertBaggagePolicyDto } from './dto/baggage-policy.dto';
 
 import { UsersService } from '../users/users.service';
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
 import { UserRole } from '../users/schemas/user.schema';
-import { Request } from 'express';
+import type { Request, Response } from 'express';
+import { basename, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -41,6 +47,7 @@ interface AuthenticatedRequest extends Request {
 }
 
 @Controller('airlines')
+@ApiTags('Airlines')
 export class AirlinesController {
   constructor(
     private readonly airlinesService: AirlinesService,
@@ -51,6 +58,8 @@ export class AirlinesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Create an airline (administrator)' })
   create(@Body() createAirlineDto: CreateAirlineDto) {
     return this.airlinesService.create(createAirlineDto);
   }
@@ -65,6 +74,26 @@ export class AirlinesController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.airlinesService.findOne(id);
+  }
+
+  @Get(':id/logo/:filename')
+  async getLogo(
+    @Param('id') id: string,
+    @Param('filename') requestedFilename: string,
+    @Res() response: Response,
+  ) {
+    const airline = await this.airlinesService.findOne(id);
+    if (!airline.logo) throw new BadRequestException('Airline logo is not available');
+    const filename = basename(airline.logo);
+    if (
+      filename !== requestedFilename ||
+      !/^\d+-\d+\.(?:jpg|png)$/.test(filename)
+    ) {
+      throw new BadRequestException('Airline logo reference is invalid');
+    }
+    const filePath = resolve(process.cwd(), 'uploads', 'airlines', filename);
+    if (!existsSync(filePath)) throw new BadRequestException('Airline logo file is missing');
+    return response.sendFile(filePath);
   }
 
   // Admin only: Assign a moderator to an airline
@@ -88,6 +117,7 @@ export class AirlinesController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   update(
     @Param('id') id: string,
     @Body() updateAirlineDto: UpdateAirlineDto,
@@ -102,6 +132,10 @@ export class AirlinesController {
   @Post(':id/logo')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Upload the assigned airline logo' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
   @UseInterceptors(FileInterceptor('file', airlineUploadOptions))
   uploadLogo(
     @Param('id') id: string,
@@ -114,14 +148,42 @@ export class AirlinesController {
       throw new BadRequestException('Airline logo is required');
     }
 
-    const logoUrl = `/uploads/airlines/${file.filename}`;
+    const logoUrl = `/api/airlines/${id}/logo/${file.filename}`;
 
     return this.airlinesService.updateLogo(id, logoUrl);
+  }
+
+  @Get(':id/baggage-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Read the assigned airline extra-baggage policy' })
+  getBaggagePolicy(
+    @Param('id') airlineId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    this.verifyAirlineOwnership(airlineId, request);
+    return this.airlinesService.findBaggagePolicy(airlineId);
+  }
+
+  @Put(':id/baggage-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Set the assigned airline extra-baggage policy' })
+  putBaggagePolicy(
+    @Param('id') airlineId: string,
+    @Body() policyDto: UpsertBaggagePolicyDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    this.verifyAirlineOwnership(airlineId, request);
+    return this.airlinesService.upsertBaggagePolicy(airlineId, policyDto);
   }
 
   @Get(':id/cancellation-policy')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   getCancellationPolicy(
     @Param('id') airlineId: string,
     @Req() request: AuthenticatedRequest,
@@ -133,6 +195,7 @@ export class AirlinesController {
   @Patch(':id/cancellation-policy')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   updateCancellationPolicy(
     @Param('id') airlineId: string,
     @Body() policyDto: UpsertCancellationPolicyDto,
@@ -143,6 +206,20 @@ export class AirlinesController {
       airlineId,
       policyDto,
     );
+  }
+
+  @Put(':id/cancellation-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Replace cancellation policy for the assigned airline' })
+  replaceCancellationPolicy(
+    @Param('id') airlineId: string,
+    @Body() policyDto: UpsertCancellationPolicyDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    this.verifyAirlineOwnership(airlineId, request);
+    return this.airlinesService.upsertCancellationPolicy(airlineId, policyDto);
   }
 
   // Check that the moderator is assigned to this airline

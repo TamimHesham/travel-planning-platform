@@ -19,6 +19,7 @@ import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
 import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { UsersModule } from '../users/users.module';
+import { FlightsModule } from '../flights/flights.module';
 import { ModeratorCreationService } from './moderator-creation.service';
 import { RegisteredUserStatusService } from './registered-user-status.service';
 import { ModeratorProviderStatusService } from './moderator-provider-status.service';
@@ -42,6 +43,7 @@ import { BOOKING_INSPECTION_READER } from './booking-inspection.reader';
       { name: Airline.name, schema: AirlineSchema },
     ]),
     UsersModule,
+    FlightsModule,
     AuthModule,
     AuditLogsModule,
   ],

@@ -8,10 +8,12 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { Request } from 'express';
+import type { Request, Response } from 'express';
+import { ApiCookieAuth, ApiOkResponse, ApiOperation, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -35,33 +37,38 @@ interface AuthenticatedRequest extends Request {
 }
 
 @Controller('flights')
+@ApiTags('Flights')
 export class FlightsController {
   constructor(
     private readonly flightsService: FlightsService,
   ) {}
 
   @Get('search')
+  @ApiOperation({ summary: 'Search scheduled flights by route and date' })
+  @ApiQuery({ name: 'departureAirportCode', example: 'CAI', required: true })
+  @ApiQuery({ name: 'arrivalAirportCode', example: 'LHR', required: true })
+  @ApiQuery({ name: 'departureDate', example: '2026-12-15', required: true })
+  @ApiQuery({ name: 'tripType', enum: ['one_way', 'round_trip'], required: false })
+  @ApiQuery({ name: 'returnDate', example: '2026-12-22', required: false })
+  @ApiQuery({ name: 'cabin', enum: ['economy', 'premium_economy', 'business', 'first'], required: false })
+  @ApiQuery({ name: 'adults', type: Number, required: false })
+  @ApiQuery({ name: 'children', type: Number, required: false })
+  @ApiQuery({ name: 'infants', type: Number, required: false })
+  @ApiQuery({ name: 'minPrice', type: Number, required: false })
+  @ApiQuery({ name: 'maxPrice', type: Number, required: false })
+  @ApiQuery({ name: 'sortBy', enum: ['price', 'duration', 'departure'], required: false })
+  @ApiQuery({ name: 'sortOrder', enum: ['asc', 'desc'], required: false })
   search(@Query() searchDto: SearchFlightsDto) {
     return this.flightsService.search(searchDto);
   }
 
-  @Get('reports/bookings')
+  @Get('reports/bookings/:flightId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
-  getBookingReport(@Req() request: AuthenticatedRequest) {
-    if (!request.user.airlineId) {
-      throw new ForbiddenException(
-        'Moderator is not assigned to an airline',
-      );
-    }
-
-    return this.flightsService.getBookingReport();
-  }
-
-  @Get('reports/bookings.csv')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.AIRLINE_MODERATOR)
-  getBookingReportCsv(
+  @ApiCookieAuth('access_token')
+  getBookingReport(
+    @Param('flightId') flightId: string,
+    @Query('page') page: string,
     @Req() request: AuthenticatedRequest,
   ) {
     if (!request.user.airlineId) {
@@ -70,7 +77,68 @@ export class FlightsController {
       );
     }
 
-    return this.flightsService.getBookingReportCsv();
+    return this.flightsService.getBookingReport(
+      flightId,
+      request.user.airlineId,
+      Number(page) || 1,
+    );
+  }
+
+  @Get('reports/bookings/:flightId.csv')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Download a flight passenger report as CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'CSV passenger report',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
+  getBookingReportCsv(
+    @Param('flightId') flightId: string,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!request.user.airlineId) {
+      throw new ForbiddenException(
+        'Moderator is not assigned to an airline',
+      );
+    }
+
+    response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename="flight-${flightId}-passengers.csv"`,
+    );
+    return this.flightsService.getBookingReportCsv(
+      flightId,
+      request.user.airlineId,
+    );
+  }
+
+  @Get(':flightId/passengers/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Export an owned flight passenger list as CSV' })
+  @ApiProduces('text/csv')
+  getPassengerExport(
+    @Param('flightId') flightId: string,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!request.user.airlineId) {
+      throw new ForbiddenException('Moderator is not assigned to an airline');
+    }
+    response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename="flight-${flightId}-passengers.csv"`,
+    );
+    return this.flightsService.getBookingReportCsv(
+      flightId,
+      request.user.airlineId,
+    );
   }
 
   @Get(':flightId')
@@ -81,6 +149,7 @@ export class FlightsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   create(
     @Body() createFlightDto: CreateFlightDto,
     @Req() request: AuthenticatedRequest,
@@ -100,6 +169,7 @@ export class FlightsController {
   @Patch(':flightId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   update(
     @Param('flightId') flightId: string,
     @Body() updateFlightDto: UpdateFlightDto,
@@ -121,6 +191,7 @@ export class FlightsController {
   @Patch(':flightId/cancel')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   cancel(
     @Param('flightId') flightId: string,
     @Req() request: AuthenticatedRequest,
@@ -137,9 +208,25 @@ export class FlightsController {
     );
   }
 
+  @Post(':flightId/cancel')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Cancel an owned scheduled flight' })
+  cancelPost(
+    @Param('flightId') flightId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user.airlineId) {
+      throw new ForbiddenException('Moderator is not assigned to an airline');
+    }
+    return this.flightsService.cancel(flightId, request.user.airlineId);
+  }
+
   @Get(':flightId/cabins')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   findCabins(
     @Param('flightId') flightId: string,
     @Req() request: AuthenticatedRequest,
@@ -159,6 +246,7 @@ export class FlightsController {
   @Post(':flightId/cabins')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   addCabin(
     @Param('flightId') flightId: string,
     @Body() createCabinDto: CreateCabinInventoryDto,
@@ -180,6 +268,7 @@ export class FlightsController {
   @Patch(':flightId/cabins/:category')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   updateCabin(
     @Param('flightId') flightId: string,
     @Param('category') category: string,
@@ -203,6 +292,7 @@ export class FlightsController {
   @Delete(':flightId/cabins/:category')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
   removeCabin(
     @Param('flightId') flightId: string,
     @Param('category') category: string,

@@ -44,6 +44,9 @@ export class SearchFlightsDto {
     {},
     { message: 'Departure date must be a valid ISO date' },
   )
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Departure date must use YYYY-MM-DD local-date format',
+  })
   departureDate: string;
 
   @IsOptional()
@@ -55,6 +58,9 @@ export class SearchFlightsDto {
     {},
     { message: 'Return date must be a valid ISO date' },
   )
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Return date must use YYYY-MM-DD local-date format',
+  })
   returnDate?: string;
 
   @IsOptional()

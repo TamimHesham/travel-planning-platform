@@ -2,7 +2,38 @@
 
 ## Member 2: Airlines, Flights & Inventory
 
-**Project:** Software Project I --- Travel Planning and Booking Platform **Repository:** `travel-planning-platform` **Backend:** NestJS / TypeScript **Database integration observed:** Mongoose / MongoDB **Document status:** Initial analysis; implementation not yet audited **Last updated:** 2026-11-04
+**Project:** Software Project I --- Travel Planning and Booking Platform **Repository:** `travel-planning-platform` **Backend:** NestJS / TypeScript **Database integration observed:** Mongoose / MongoDB **Document status:** Implementation audited against repository on 2026-11-17. Older notes below record earlier checkpoints and are superseded when conflicting. **Last updated:** 2026-11-17
+
+## Current Task 2 completion audit (2026-11-17)
+
+The code paths for airline profiles and moderator ownership, airline logo upload/serving, cancellation policies, flight CRUD and schedule conversion, cabin inventory, search/filter/sort, details, availability, passenger reports, and booking integration have been inspected. Task 4's booking service remains the owner of holds and seat claims; Task 2 delegates inventory counts and safe cabin edits to that service.
+
+Cabin inventory includes free checked-bag count and per-bag weight data. An airline-level `PUT /api/airlines/:id/baggage-policy` manages the extra-bag price and per-passenger limit; booking snapshots use the policy active when the hold is created. Cabin changes and booking snapshots enforce the configured `PLATFORM_CURRENCY` (default `EGP`). Swagger documents flight search query parameters, cabin and flight payloads, and moderator cookie authentication.
+
+Verification performed on 2026-11-17: `npm run build` passed; `npm run lint -- --quiet` passed; `npm test -- --runInBand` passed (27 suites, 549 tests); and `git diff --check` passed. The disposable live acceptance script `backend/scripts/verify-task2-live.cjs` passed all 64 checks against the configured MongoDB and running API, then removed its fixtures and uploaded test logo. In addition to airline and inventory checks, live checks covered round-trip search and booking, invalid segment order, adult/child/infant validation, infant fare and seat treatment, price/duration/departure sorting, inclusive fare boundaries, baggage count/weight/price boundaries, cancellation-tier validation and snapshots, zero-refund cancellation, reports, notifications, and ownership. A preceding smoke check confirmed the airport list and Swagger routes; the eight airport records match the university project-description mock data the user identified. The live fixture simulates confirmed bookings directly; it does not verify a successful Stripe payment or external Stripe refund. App startup reports that `STRIPE_SECRET_KEY` is missing.
+
+### Requirement traceability and evidence needed
+
+| Requirement | Current code evidence | Verification status / remaining gap |
+|---|---|---|
+| FLT-01 Airline profile | Airlines controllers/services; admin creation, assignment, assigned-moderator edit, logo upload/serve | Live passed: create/assign, assigned edit, wrong-airline policy denied, upload and public retrieval. |
+| FLT-02 Airport reference data | Airport schema, read-only APIs and `scripts/seed-airports.ts` | Airport list returned the 8 airports in the university project-description mock dataset, including the listed IANA zones. |
+| FLT-03 Flight creation | Flight service validates airports, local times, UTC ordering, past dates and duplicates | Live passed: valid create and duplicate rejection. Unit/DTO tests cover validation; invalid-local-time and past-date cases not separately exercised live. |
+| FLT-04 Cabin inventory | Cabin schema/DTO and moderator add/update/remove routes | Live passed: create, duplicate rejection, and capacity reduction below active holds rejected. Other field/category boundaries have unit/DTO coverage; booked-seat reduction not separately exercised live. |
+| FLT-05 Flight updates | Schedule update and Task 4 cabin-capacity transaction; booking snapshots preserve prior fare | Live passed: schedule propagation, fare snapshot, airport-change rejection after booking, and schedule notification. |
+| FLT-06 Flight cancellation | Moderator cancellation, Task 4 cancellation/hold release, Task 5 refund and notification calls | Live passed: provider cancellation, 100% refund amount recorded, inventory release, and cancellation report. External Stripe refund is not verified: no `STRIPE_SECRET_KEY` or real successful payment fixture. |
+| FLT-08 Extra baggage | Airline baggage policy API, cabin free-weight rule, booking validation/pricing | Live passed: fee calculation, exact per-passenger bag limit, max per-bag weight, rejection above either limit, and one weight required per bag. |
+| FLT-09 Cancellation tiers | Airline policy schema/DTO/service; policy snapshot loaded when hold is created | Live passed: duplicate threshold and percentages outside 0–100 rejected; 0/100 boundaries accepted; tiers sorted; highest applicable tier and no-applicable-tier behavior verified; older booking retained its policy snapshot after policy update. |
+| FLT-11 Search | Public search filters active airlines, scheduled future flights, route, local date and authoritative availability | Live passed: result search, hold-aware availability and insufficient-seat filtering. No-result and booked-seat search cases remain live checks. |
+| FLT-12 Round trip/passenger rules | Search supports trip type/people; Task 4 handles two segments, infants, age and adult/infant limits | Live passed: outbound/return search and booking, required/ordered dates, return segment after outbound arrival, adult and infant-count rules, age/type validation, infant fare and no infant seat claim. |
+| FLT-15 Price/filter/sort | Inclusive cabin price filters and price/duration/departure sorting | Live passed: ascending price, ascending duration, descending departure, exact inclusive price edge, outside-range exclusion, and `minPrice > maxPrice` rejection. Descending price sorting also passed. |
+| FLT-17 Flight details | Public detail projection includes airports, local/UTC schedule, cabin rules, live availability and cancellation policy | Live passed: cabin rules and current availability exposed. Privacy projection and all populated values were not exhaustively checked. |
+| FLT-29 Moderator reports | Scoped booking report and CSV routes enforce assigned-airline ownership | Live passed: authorized moderator report, passenger CSV rows, and cancelled booking. Wrong-airline report/export and pagination remain live checks. |
+The official API examples also list `/api/airports`, `POST /api/flights/:id/cancel`, `PUT /api/airlines/:id/{baggage-policy,cancellation-policy}`, and `/api/flights/:id/{bookings,passengers/export}`. These route forms are implemented alongside the existing paths.
+
+**Current status:** Task 2 implementation and the targeted live acceptance checks are complete for the listed Task 2 behavior. Actual Stripe refund execution remains an integration dependency requiring test credentials and a successful Stripe payment. Other unexercised validation details remain covered by automated tests or source inspection as indicated above.
+
+This audit supersedes earlier checkpoint statements in Sections 12 and 13 that say inventory integration is pending, reports return 501, or implementation has not been inspected.
 
 ------------------------------------------------------------------------
 
@@ -257,6 +288,52 @@ The response must not expose private passenger or booking data to public users.
 The analyzed reporting scope includes: - Bookings for a moderator's airline flight. - Booking reference. - Passenger names. - Cabin. - Seat/passenger quantity. - Booking status. - Remaining seats by cabin. - Passenger list export, identified as CSV.
 
 Member 4 owns booking and passenger records. Member 2 owns the moderator-facing report endpoint/behavior. Access must be restricted to the moderator's assigned airline.
+
+### 4.14 --- Merged Member 4 integration status
+
+The Task 2 flight module now consumes Member 4's authoritative booking
+service without duplicating booking or hold state:
+
+- Search filters cabins using booked seats and unexpired holds.
+- Flight details expose booked, held and available seats per cabin.
+- Search seat requirements count adults and children; infants do not occupy
+  seats. Past Scheduled flights are excluded from search, and a background
+  update marks them Departed.
+- Cabin-capacity reductions are rejected when they fall below the booked
+  plus held seat count; removal of an occupied cabin is also rejected.
+- Flight schedule, cabin and cancellation mutations are limited to future
+  Scheduled flights. Airports cannot be changed after a seat is booked or
+  held.
+- Flight cancellation delegates affected-booking updates and refund
+  coordination to the booking service, then invokes the shared Stripe refund
+  service for confirmed bookings.
+- Allowed schedule changes delegate booking snapshot updates and
+  create in-app notifications for confirmed passengers.
+- Airline moderators can retrieve a paginated per-flight booking report
+  and download its passenger list as an attachment with `text/csv`, with
+  airline ownership enforced before delegation.
+
+If the booking service rejects a cancellation or schedule change, the flight
+record is restored to its previous state. Provider cancellation returns
+booking updates and refund outcomes. Notification write failures are logged;
+the cancellation response also lists notification failures. Cabin capacity
+updates and removal use booking-service transactions that share a per-flight
+inventory fence with hold creation, so the capacity check and mutation are
+serialized with concurrent holds.
+
+Verification after the integration changes:
+
+- Backend build passed.
+- Lint passed; remaining warnings are in untouched modules.
+- Backend startup and MongoDB Atlas connection passed.
+- Swagger lists the passenger CSV response as `text/csv`.
+- Public search returned HTTP 200 with an empty result for a valid CAI-LHR
+  search; the database currently has no matching scheduled flights.
+- Search with required fields omitted returned HTTP 400.
+- An unauthenticated moderator booking-report request returned HTTP 401.
+- Authenticated moderator mutations/reports and Stripe refund execution were
+  not exercised; the local environment has no Stripe secret or test moderator
+  credentials.
 
 ## 5. Proposed domain model --- not yet approved
 

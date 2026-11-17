@@ -6,6 +6,9 @@ import { AuthModule } from '../auth/auth.module';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { UsersModule } from '../users/users.module';
 import { AirlinesModule } from '../airlines/airlines.module';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { RefundsModule } from '../refunds/refunds.module';
 import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
 import {
   Airport,
@@ -19,6 +22,9 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     ReferenceDataModule,
     UsersModule,
     AirlinesModule,
+    FlightBookingsModule,
+    NotificationsModule,
+    RefundsModule,
     MongooseModule.forFeature([
       {
         name: Airline.name,

@@ -13,6 +13,8 @@ describe('AirlinesController', () => {
     findOne: jest.fn(),
     update: jest.fn(),
     updateLogo: jest.fn(),
+    findBaggagePolicy: jest.fn(),
+    upsertBaggagePolicy: jest.fn(),
     findCancellationPolicy: jest.fn(),
     upsertCancellationPolicy: jest.fn(),
   };
@@ -118,5 +120,43 @@ describe('AirlinesController', () => {
     expect(
       airlinesService.upsertCancellationPolicy,
     ).toHaveBeenCalledWith('airline-id', dto);
+  });
+
+  it('sets baggage policy only for the assigned airline', async () => {
+    const request = {
+      user: {
+        sub: 'moderator-id',
+        role: 'airline_moderator',
+        airlineId: 'airline-id',
+      },
+    };
+    const dto = { extraBaggagePrice: 15, maxExtraBagsPerPassenger: 2 };
+    airlinesService.upsertBaggagePolicy.mockResolvedValue(dto);
+
+    await expect(
+      controller.putBaggagePolicy('airline-id', dto, request as never),
+    ).resolves.toEqual(dto);
+    expect(airlinesService.upsertBaggagePolicy).toHaveBeenCalledWith(
+      'airline-id',
+      dto,
+    );
+  });
+
+  it('rejects baggage-policy changes for another airline', () => {
+    const request = {
+      user: {
+        sub: 'moderator-id',
+        role: 'airline_moderator',
+        airlineId: 'assigned-airline-id',
+      },
+    };
+    expect(() =>
+      controller.putBaggagePolicy(
+        'different-airline-id',
+        { extraBaggagePrice: 15, maxExtraBagsPerPassenger: 2 },
+        request as never,
+      ),
+    ).toThrow(ForbiddenException);
+    expect(airlinesService.upsertBaggagePolicy).not.toHaveBeenCalled();
   });
 });

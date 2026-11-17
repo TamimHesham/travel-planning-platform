@@ -8,6 +8,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import type { ClientSession, Connection } from 'mongoose';
 import { Model, Types } from 'mongoose';
@@ -24,6 +25,7 @@ const HOLD_MINUTES = 10;
 const DAY_MS = 86_400_000;
 const FLIGHT_COLLECTION = 'flights';
 const AIRLINE_COLLECTION = 'airlines';
+const AIRLINE_CANCELLATION_POLICY_COLLECTION = 'airlinecancellationpolicies';
 type RecordValue = Record<string, any>;
 type FlightSegmentContext = {
   source: RecordValue;
@@ -109,6 +111,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
     @InjectModel(FlightSeatClaim.name) private readonly claimModel: Model<FlightSeatClaim>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly configService: ConfigService,
   ) {}
 
   onModuleInit() {
@@ -155,7 +158,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     if (source.isActive === false || source.active === false || ['inactive', 'deactivated'].includes(String(source.status ?? '').toLowerCase())) {
       throw new ConflictException('This airline is not accepting bookings');
     }
-    const policy = source.cancellationPolicy ?? source.cancellationTiers ?? record(source.policies).cancellationPolicy ?? record(source.policies).cancellationTiers ?? null;
+    const configuredPolicy = await this.connection
+      .collection(AIRLINE_CANCELLATION_POLICY_COLLECTION)
+      .findOne({ airlineId: airline._id }, { session });
+    const policy = configuredPolicy ?? source.cancellationPolicy ?? source.cancellationTiers ?? record(source.policies).cancellationPolicy ?? record(source.policies).cancellationTiers ?? null;
     return policy ? record(policy) : null;
   }
 
@@ -173,20 +179,28 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   private async makeSegment(flightId: string, cabinCategory: string, session: ClientSession) {
     const flight = await this.flightById(flightId, session);
+    await this.fenceFlightInventory(flightId, session);
     this.assertScheduled(flight);
     const cabin = this.cabin(flight, cabinCategory);
     const totalSeats = Number(cabin.totalSeats);
     const price = Number(cabin.price);
     const freeBaggageAllowanceKg = Number(cabin.freeBaggageAllowanceKg);
-    const freeBaggageAllowanceBags = cabin.freeBaggageAllowanceBags ?? cabin.freeBagsAllowed ?? null;
-    const extraBaggagePrice = Number(cabin.extraBaggagePrice ?? 0);
-    const maxExtraBagsPerPassenger = Number(cabin.maxExtraBagsPerPassenger ?? 0);
+    const freeBaggageAllowanceBags = Number(cabin.freeBaggageAllowanceBags ?? cabin.freeBagsAllowed ?? 0);
+    const airlineForBaggage = await this.connection.collection(AIRLINE_COLLECTION)
+      .findOne({ _id: new Types.ObjectId(String(flight.airlineId)) }, { session });
+    const airlineBaggagePolicy = record(airlineForBaggage?.baggagePolicy);
+    const extraBaggagePrice = Number(
+      airlineBaggagePolicy.extraBaggagePrice ?? cabin.extraBaggagePrice,
+    );
+    const maxExtraBagsPerPassenger = Number(
+      airlineBaggagePolicy.maxExtraBagsPerPassenger ?? cabin.maxExtraBagsPerPassenger ?? 0,
+    );
     const departureAtUtc = new Date(flight.departureAtUtc);
     const arrivalAtUtc = new Date(flight.arrivalAtUtc);
     if (!Number.isInteger(totalSeats) || totalSeats < 1 || !Number.isFinite(price) || price <= 0 ||
         !Number.isFinite(freeBaggageAllowanceKg) || freeBaggageAllowanceKg < 0 ||
         (freeBaggageAllowanceBags !== null && (!Number.isInteger(Number(freeBaggageAllowanceBags)) || Number(freeBaggageAllowanceBags) < 0)) ||
-        !Number.isFinite(extraBaggagePrice) || extraBaggagePrice < 0 ||
+        !Number.isFinite(extraBaggagePrice) || extraBaggagePrice <= 0 ||
         !Number.isInteger(maxExtraBagsPerPassenger) || maxExtraBagsPerPassenger < 0 ||
         !Number.isFinite(arrivalAtUtc.getTime()) || arrivalAtUtc <= departureAtUtc) {
       throw new ConflictException('Flight cabin or schedule data is incomplete');
@@ -204,8 +218,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         departureAtUtc,
         arrivalAtUtc,
         pricePerSeat: price,
-        currency: String(cabin.currency).toUpperCase(),
-        baggageSnapshot: { freeBaggageAllowanceBags: freeBaggageAllowanceBags === null ? null : Number(freeBaggageAllowanceBags), freeBaggageAllowanceKg, extraBaggagePrice, maxExtraBagsPerPassenger },
+        currency: this.assertPlatformCurrency(String(cabin.currency)),
+        baggageSnapshot: { freeBaggageAllowanceBags, freeBaggageAllowanceKg, extraBaggagePrice, maxExtraBagsPerPassenger },
         cancellationPolicySnapshot: policy,
       },
       totalSeats,
@@ -214,6 +228,19 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       extraBaggagePrice,
       maxExtraBagsPerPassenger,
     };
+  }
+
+  private assertPlatformCurrency(currency: string): string {
+    const platformCurrency = (
+      this.configService.get<string>('PLATFORM_CURRENCY') ?? 'EGP'
+    ).toUpperCase();
+    const normalized = currency.toUpperCase();
+    if (normalized !== platformCurrency) {
+      throw new ConflictException(
+        `Flight cabin currency must match platform currency (${platformCurrency})`,
+      );
+    }
+    return normalized;
   }
 
   private validatePassengers(passengers: CreateFlightBookingDto['passengers'], departure: Date) {
@@ -325,6 +352,144 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     } finally {
       await session.endSession();
     }
+  }
+
+  /**
+   * Update provider-owned cabin fields while serializing the write with seat
+   * holds. A concurrent hold writes the same flight fence in its transaction.
+   */
+  async updateCabinInventory(
+    flightId: string,
+    cabinCategory: string,
+    updates: RecordValue,
+  ) {
+    const flightObjectId = validObjectId(flightId);
+    const allowedFields = new Set([
+      'totalSeats',
+      'price',
+      'currency',
+      'freeBaggageAllowanceKg',
+      'freeBaggageAllowanceBags',
+      'extraBaggagePrice',
+      'maxExtraBagsPerPassenger',
+      'maxExtraBaggageWeightKg',
+    ]);
+    const fields = Object.entries(updates).filter(
+      ([field, value]) => allowedFields.has(field) && value !== undefined,
+    );
+    if (fields.length === 0) {
+      throw new BadRequestException('At least one cabin field must be updated');
+    }
+    if (
+      updates.totalSeats !== undefined &&
+      (!Number.isInteger(updates.totalSeats) || updates.totalSeats < 1)
+    ) {
+      throw new BadRequestException('Cabin seat capacity must be a positive integer');
+    }
+
+    const session = await this.connection.startSession();
+    let updatedCabin: RecordValue | null = null;
+    try {
+      await session.withTransaction(async () => {
+        const flight = await this.flightById(flightId, session);
+        if (flight.status !== 'scheduled' || new Date(flight.departureAtUtc) <= new Date()) {
+          throw new ConflictException('Only future scheduled flights may be edited');
+        }
+        await this.fenceFlightInventory(flightId, session);
+        const cabin = this.cabin(flight, cabinCategory);
+        if (
+          updates.totalSeats !== undefined &&
+          updates.totalSeats < Number(cabin.totalSeats)
+        ) {
+          const now = new Date();
+          const [booked, held] = await Promise.all([
+            this.claimModel.countDocuments({
+              flightId: flightObjectId,
+              cabinClass: cabinCategory,
+              state: 'booked',
+            }).session(session),
+            this.claimModel.countDocuments({
+              flightId: flightObjectId,
+              cabinClass: cabinCategory,
+              state: 'held',
+              holdExpiresAt: { $gt: now },
+            }).session(session),
+          ]);
+          if (updates.totalSeats < booked + held) {
+            throw new ConflictException(
+              'Seat capacity cannot be reduced below seats already booked or held',
+            );
+          }
+        }
+
+        const set = Object.fromEntries(
+          fields.map(([field, value]) => [`cabins.$[cabin].${field}`, value]),
+        );
+        await this.connection.collection(FLIGHT_COLLECTION).updateOne(
+          { _id: flightObjectId },
+          { $set: set },
+          { session, arrayFilters: [{ 'cabin.category': cabinCategory }] },
+        );
+        const saved = await this.flightById(flightId, session);
+        updatedCabin = this.cabin(saved, cabinCategory);
+      });
+      return updatedCabin;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /** Remove an empty cabin atomically with concurrent hold creation. */
+  async removeCabinInventory(flightId: string, cabinCategory: string) {
+    const flightObjectId = validObjectId(flightId);
+    const session = await this.connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const flight = await this.flightById(flightId, session);
+        if (flight.status !== 'scheduled' || new Date(flight.departureAtUtc) <= new Date()) {
+          throw new ConflictException('Only future scheduled flights may be edited');
+        }
+        await this.fenceFlightInventory(flightId, session);
+        this.cabin(flight, cabinCategory);
+        const now = new Date();
+        const [booked, held] = await Promise.all([
+          this.claimModel.countDocuments({
+            flightId: flightObjectId,
+            cabinClass: cabinCategory,
+            state: 'booked',
+          }).session(session),
+          this.claimModel.countDocuments({
+            flightId: flightObjectId,
+            cabinClass: cabinCategory,
+            state: 'held',
+            holdExpiresAt: { $gt: now },
+          }).session(session),
+        ]);
+        if (booked + held > 0) {
+          throw new ConflictException('Cabin cannot be removed while seats are booked or held');
+        }
+        const remainingCabins = (Array.isArray(flight.cabins) ? flight.cabins : [])
+          .map(record)
+          .filter((cabin) => cabin.category !== cabinCategory);
+        await this.connection.collection(FLIGHT_COLLECTION).updateOne(
+          { _id: flightObjectId },
+          { $set: { cabins: remainingCabins } },
+          { session },
+        );
+      });
+      return { message: 'Cabin category removed' };
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private async fenceFlightInventory(flightId: string, session: ClientSession) {
+    const result = await this.connection.collection(FLIGHT_COLLECTION).updateOne(
+      { _id: validObjectId(flightId) },
+      { $inc: { inventoryFence: 1 } },
+      { session },
+    );
+    if (result.matchedCount !== 1) throw new NotFoundException(`Flight ${flightId} was not found`);
   }
 
   async availability(flightId: string, cabinCategory: string) {
@@ -624,6 +789,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       return { flightId, cabinCategory, capacity, booked, held, available: Math.max(0, capacity - booked - held) };
     }));
     return { bookings, availabilityByCabin, pagination: { page: pageNumber, pageSize: 10, total, pages: Math.ceil(total / 10) } };
+  }
+
+  async hasAnyBookingsForFlight(flightId: string): Promise<boolean> {
+    const flightObjectId = validObjectId(flightId);
+    return (await this.bookingModel.exists({
+      $or: [{ flightId: flightObjectId }, { 'segments.flightId': flightObjectId }],
+    })) !== null;
   }
 
   async exportPassengerCsv(flightId: string) {

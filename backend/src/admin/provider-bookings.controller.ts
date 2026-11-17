@@ -10,13 +10,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Connection } from 'mongoose';
 import { Types } from 'mongoose';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/schemas/user.schema';
+import { FlightsService } from '../flights/flights.service';
 import { BookingInspectionService } from './booking-inspection.service';
 import {
   AdministrativeBookingPageDto,
@@ -41,6 +42,7 @@ export class ProviderBookingsController {
   constructor(
     @InjectConnection() private readonly connection: Connection,
     private readonly inspection: BookingInspectionService,
+    private readonly flightsService: FlightsService,
   ) {}
 
   @Get('hotels/:id/reservations')
@@ -75,7 +77,8 @@ export class ProviderBookingsController {
 
   @Get('flights/:id/bookings')
   @Roles(UserRole.ADMIN, UserRole.AIRLINE_MODERATOR)
-  @ApiOkResponse({ type: AdministrativeBookingPageDto })
+  @ApiOperation({ summary: 'Inspect flight bookings; airline moderators receive the FLT-29 passenger report' })
+  @ApiOkResponse({ description: 'Administrative summary for admins; detailed passenger and remaining-seat report for the assigned airline moderator' })
   async flightBookings(
     @Param('id') id: string,
     @Query() query: ListAdministrativeBookingsDto,
@@ -96,6 +99,13 @@ export class ProviderBookingsController {
       (req.user.assignedProviderId ?? req.user.airlineId) !== airlineId
     )
       throw new ForbiddenException('You are not assigned to this airline');
+    if (req.user.role === UserRole.AIRLINE_MODERATOR) {
+      return this.flightsService.getBookingReport(
+        id,
+        req.user.assignedProviderId ?? req.user.airlineId ?? '',
+        query.page,
+      );
+    }
     return this.inspection.listBookings(query, {
       type: InspectionBookingType.FLIGHT,
       providerId: airlineId,

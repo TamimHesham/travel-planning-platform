@@ -1380,3 +1380,33 @@ a test script, seeded missing reference data, verified file transfer hashes,
 and preserved scripts and verification notes. Full Stripe/inventory workflows
 remain separate from these account-rule checks.
 ================================================
+================================================
+Date: 2026-11-17
+Student: Tameem Hesham
+Tool: ChatGPT
+Related Requirements: FLT-01, FLT-02, FLT-03, FLT-04, FLT-05, FLT-06,
+FLT-08, FLT-09, FLT-11, FLT-12, FLT-15, FLT-17, FLT-29
+
+Prompt:
+Audit all Task 2 code against the supplied mandatory requirements, continue
+the airline/flight inventory integration, fix local implementation gaps, and
+prepare a requirement traceability checklist showing evidence still needed.
+
+How the output was used:
+Compared current Task 2 implementation with the official requirements PDF.
+Added airline-level baggage policy management and booking snapshots, baggage
+price validation, strict local-date search validation, API compatibility
+routes for airports/cancellation/reports, cancellation-policy snapshots in
+flight bookings, and a check that prevents airport edits after any booking
+exists. Fixed the FLT-29 route collision so moderators receive passenger
+reports and administrators retain their inspection response. Updated the
+Task 2 evidence matrix and added a disposable live acceptance script.
+Build and lint pass; Jest passes (27 suites, 549 tests); the live API
+script passes 64 checks and removes its fixtures. Live tests now include
+round-trip search/booking and ordering, passenger and infant rules, all
+search sort modes, inclusive price boundaries, baggage limits, cancellation
+policy boundaries/snapshots, and zero-refund cancellation. The eight airport
+records match the university project-description mock dataset. Actual Stripe
+refund execution remains unverified because STRIPE_SECRET_KEY and a
+successful payment fixture are unavailable.
+================================================
