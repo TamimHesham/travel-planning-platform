@@ -1,6 +1,13 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import {
+  HotelBooking,
+  HotelBookingSchema,
+  HotelRoomNightClaim,
+  HotelRoomNightClaimSchema,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
 import { UsersModule } from '../users/users.module';
 import { HotelsAuthGuard } from './hotels-auth.guard';
 import { HotelsController } from './hotels.controller';
@@ -13,8 +20,11 @@ import { Room, RoomSchema } from './schemas/room.schema';
 @Module({
   imports: [
     AuthModule,
+    HotelBookingsModule,
     UsersModule,
     MongooseModule.forFeature([
+      { name: HotelBooking.name, schema: HotelBookingSchema },
+      { name: HotelRoomNightClaim.name, schema: HotelRoomNightClaimSchema },
       { name: Hotel.name, schema: HotelSchema },
       { name: HotelReview.name, schema: HotelReviewSchema },
       { name: Room.name, schema: RoomSchema },

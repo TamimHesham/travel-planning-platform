@@ -12,6 +12,9 @@ node_modules/
 dist/
 **/dist/
 
+# Uploaded media
+backend/uploads/
+
 # Logs
 *.log
 npm-debug.log*

@@ -54,7 +54,14 @@ export class Hotel {
   @Prop({ required: true, min: 1, max: 5 })
   starRating: number;
 
-  @Prop({ type: [String], default: [] })
+  @Prop({
+    type: [String],
+    default: [],
+    validate: {
+      validator: (photos: string[]) => photos.length <= 5,
+      message: 'A hotel may have no more than five photos',
+    },
+  })
   photos: string[];
 
   @Prop({ type: Number, default: null, min: 1, max: 5 })

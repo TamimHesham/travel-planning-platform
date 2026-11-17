@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsMongoId,
   IsNumber,
@@ -24,9 +25,13 @@ export class CreateHotelDto {
   @MaxLength(2000)
   description: string;
 
-  @ApiPropertyOptional({ type: [String], example: ['/uploads/hotel-1.jpg'] })
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['/api/hotels/media/09e32e16-d1ec-4752-a17c-78ea65777514.jpg'],
+  })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5)
   @IsString({ each: true })
   photos?: string[];
 

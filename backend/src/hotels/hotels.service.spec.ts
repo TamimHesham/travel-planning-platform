@@ -1,6 +1,12 @@
 import { jest } from '@jest/globals';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Model, Types } from 'mongoose';
+import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
+import {
+  HotelBooking,
+  HotelBookingStatus,
+  HotelRoomNightClaim,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/schemas/user.schema';
 import { HotelAvailabilityQueryDto, SearchHotelsDto } from './dto/search-hotels.dto';
@@ -23,12 +29,14 @@ function queryResult<T>(value: T) {
     sort: jest.fn(),
     skip: jest.fn(),
     limit: jest.fn(),
+    lean: jest.fn(),
     exec: jest.fn().mockResolvedValue(value),
   };
   query.select.mockReturnValue(query);
   query.sort.mockReturnValue(query);
   query.skip.mockReturnValue(query);
   query.limit.mockReturnValue(query);
+  query.lean.mockReturnValue(query);
   return query;
 }
 
@@ -42,6 +50,7 @@ describe('HotelsService', () => {
   let hotelModel: {
     find: jest.Mock;
     findOne: jest.Mock;
+    findOneAndUpdate: jest.Mock;
     exists: jest.Mock;
   };
   let roomModel: {
@@ -50,6 +59,9 @@ describe('HotelsService', () => {
   };
   let hotelReviewModel: {
     find: jest.Mock;
+    findOne: jest.Mock;
+    create: jest.Mock;
+    aggregate: jest.Mock;
     countDocuments: jest.Mock;
   };
   let availabilityModel: {
@@ -57,12 +69,23 @@ describe('HotelsService', () => {
     findOneAndUpdate: jest.Mock;
     exists: jest.Mock;
   };
+  let roomNightClaimModel: {
+    find: jest.Mock;
+  };
+  let hotelBookingModel: {
+    find: jest.Mock;
+  };
+  let hotelBookingsService: {
+    canReview: jest.Mock;
+    listForHotel: jest.Mock;
+  };
   let hotelsService: HotelsService;
 
   beforeEach(() => {
     hotelModel = {
       find: jest.fn(),
       findOne: jest.fn(),
+      findOneAndUpdate: jest.fn(),
       exists: jest.fn(),
     };
     roomModel = {
@@ -71,6 +94,9 @@ describe('HotelsService', () => {
     };
     hotelReviewModel = {
       find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+      aggregate: jest.fn(),
       countDocuments: jest.fn(),
     };
     availabilityModel = {
@@ -78,12 +104,25 @@ describe('HotelsService', () => {
       findOneAndUpdate: jest.fn(),
       exists: jest.fn(),
     };
+    roomNightClaimModel = {
+      find: jest.fn().mockReturnValue(queryResult([])),
+    };
+    hotelBookingModel = {
+      find: jest.fn().mockReturnValue(queryResult([])),
+    };
+    hotelBookingsService = {
+      canReview: jest.fn(),
+      listForHotel: jest.fn(),
+    };
     hotelsService = new HotelsService(
       hotelModel as unknown as Model<Hotel>,
       roomModel as unknown as Model<Room>,
       hotelReviewModel as unknown as Model<HotelReview>,
       availabilityModel as unknown as Model<Availability>,
+      roomNightClaimModel as unknown as Model<HotelRoomNightClaim>,
+      hotelBookingModel as unknown as Model<HotelBooking>,
       { findById: jest.fn().mockResolvedValue({ firstName: 'Test', lastName: 'Traveler', status: 'active' }) } as unknown as UsersService,
+      hotelBookingsService as unknown as HotelBookingsService,
     );
   });
 
@@ -157,6 +196,66 @@ describe('HotelsService', () => {
         ],
         pagination: { page: 1, limit: 1, total: 1, pages: 1 },
       });
+    });
+
+    it('does not advertise a room held or booked for the requested dates', async () => {
+      const bookingId = new Types.ObjectId();
+      const hotel = {
+        _id: hotelId,
+        averageRating: null,
+        toObject: () => ({ _id: hotelId }),
+      };
+      roomModel.find.mockReturnValue(
+        queryResult([
+          { _id: roomId1, hotelId, pricePerNight: 90, capacity: 2 },
+          { _id: roomId2, hotelId, pricePerNight: 120, capacity: 2 },
+        ]),
+      );
+      availabilityModel.find.mockReturnValue(
+        queryResult(
+          [roomId1, roomId2].map((roomId) => ({
+            roomId,
+            bookablePeriods: [
+              {
+                startDate: new Date('2026-12-01T00:00:00.000Z'),
+                endDate: new Date('2026-12-31T00:00:00.000Z'),
+              },
+            ],
+            blockedPeriods: [],
+          })),
+        ),
+      );
+      roomNightClaimModel.find.mockReturnValue(
+        queryResult([
+          {
+            roomId: roomId1,
+            night: new Date('2026-12-10T00:00:00.000Z'),
+            bookingId,
+          },
+        ]),
+      );
+      hotelBookingModel.find.mockReturnValue(
+        queryResult([
+          {
+            _id: bookingId,
+            bookingReference: 'HT-BOOKED',
+            status: HotelBookingStatus.CONFIRMED,
+          },
+        ]),
+      );
+      hotelModel.find.mockReturnValue(queryResult([hotel]));
+
+      const result = await hotelsService.searchHotels({
+        city: 'Cairo',
+        checkIn: '2026-12-10',
+        checkOut: '2026-12-12',
+        guests: 1,
+        numberOfRooms: 1,
+        page: 1,
+        limit: 20,
+      } as SearchHotelsDto);
+
+      expect(result.data[0].startingPrice).toBe(120);
     });
 
     it('requires enough rooms with combined occupancy for all guests', async () => {
@@ -401,6 +500,139 @@ describe('HotelsService', () => {
           { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
         ),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('rejects blocking a room during a confirmed reservation', async () => {
+      const bookingId = new Types.ObjectId();
+      hotelModel.findOne.mockReturnValue(
+        queryResult({ _id: hotelId, moderatorId }),
+      );
+      roomModel.findOne.mockReturnValue(queryResult({ _id: roomId1, hotelId }));
+      roomNightClaimModel.find.mockReturnValue(
+        queryResult([
+          {
+            roomId: roomId1,
+            night: new Date('2026-12-13T00:00:00.000Z'),
+            bookingId,
+          },
+        ]),
+      );
+      hotelBookingModel.find.mockReturnValue(
+        queryResult([
+          {
+            _id: bookingId,
+            bookingReference: 'HT-CONFIRMED',
+            status: HotelBookingStatus.CONFIRMED,
+          },
+        ]),
+      );
+
+      await expect(
+        hotelsService.blockRoomPeriod(
+          hotelId.toString(),
+          roomId1.toString(),
+          {
+            startDate: '2026-12-12',
+            endDate: '2026-12-16',
+            reason: 'Maintenance',
+          },
+          { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(availabilityModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getRoomStatus', () => {
+    it('returns booked room nights with their reservation reference', async () => {
+      const bookingId = new Types.ObjectId();
+      hotelModel.findOne.mockReturnValue(
+        queryResult({ _id: hotelId, moderatorId }),
+      );
+      roomModel.find.mockReturnValue(
+        queryResult([{ _id: roomId1, roomNumber: '101', isActive: true }]),
+      );
+      availabilityModel.find.mockReturnValue(
+        queryResult([
+          {
+            roomId: roomId1,
+            bookablePeriods: [
+              {
+                startDate: new Date('2026-12-01T00:00:00.000Z'),
+                endDate: new Date('2026-12-31T00:00:00.000Z'),
+              },
+            ],
+            blockedPeriods: [],
+          },
+        ]),
+      );
+      roomNightClaimModel.find.mockReturnValue(
+        queryResult([
+          {
+            roomId: roomId1,
+            night: new Date('2026-12-10T00:00:00.000Z'),
+            bookingId,
+          },
+        ]),
+      );
+      hotelBookingModel.find.mockReturnValue(
+        queryResult([
+          {
+            _id: bookingId,
+            bookingReference: 'HT-STATUS',
+            status: HotelBookingStatus.CONFIRMED,
+          },
+        ]),
+      );
+
+      const result = await hotelsService.getRoomStatus(
+        hotelId.toString(),
+        { checkIn: '2026-12-10', checkOut: '2026-12-12' },
+        { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR },
+      );
+
+      expect(result.rooms[0]).toEqual({
+        roomId: roomId1,
+        roomNumber: '101',
+        status: 'booked',
+        bookingReferences: ['HT-STATUS'],
+      });
+    });
+  });
+
+  describe('createHotelReview', () => {
+    it('allows one review for the traveler’s completed reservation and updates the average', async () => {
+      const reservationId = new Types.ObjectId();
+      const review = { _id: new Types.ObjectId(), rating: 5 };
+      hotelModel.exists.mockResolvedValue({ _id: hotelId });
+      hotelBookingsService.canReview.mockResolvedValue({ hotelId });
+      hotelReviewModel.create.mockResolvedValue(review);
+      hotelReviewModel.aggregate.mockReturnValue(
+        queryResult([{ averageRating: 5, ratingCount: 1 }]),
+      );
+      hotelModel.findOneAndUpdate.mockReturnValue(queryResult({ _id: hotelId }));
+
+      const result = await hotelsService.createHotelReview(
+        hotelId.toString(),
+        { reservationId: reservationId.toString(), rating: 5 },
+        moderatorId.toString(),
+        UserRole.TRAVELER,
+      );
+
+      expect(hotelReviewModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          hotelId,
+          userId: moderatorId,
+          reservationId,
+          rating: 5,
+        }),
+      );
+      expect(hotelModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: hotelId },
+        { $set: { averageRating: 5, ratingCount: 1 } },
+        { new: true },
+      );
+      expect(result).toBe(review);
     });
   });
 
