@@ -1,0 +1,260 @@
+import { Test } from '@nestjs/testing';
+import { ValidationPipe } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
+import { JwtService } from '@nestjs/jwt';
+import request from 'supertest';
+import cookieParser from 'cookie-parser';
+import { ProviderBookingsController } from './provider-bookings.controller';
+import { AdminController } from './admin.controller';
+import { AccountLifecycleService } from '../users/account-lifecycle.service';
+import { ProviderStatusPersistenceService } from './provider-status-persistence.service';
+import { UsersService } from '../users/users.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AdminService } from './admin.service';
+import { BookingInspectionService } from './booking-inspection.service';
+import { FlightsService } from '../flights/flights.service';
+import { UserRole, UserStatus } from '../users/schemas/user.schema';
+import { Types } from 'mongoose';
+import { jest } from '@jest/globals';
+
+const adminId = new Types.ObjectId().toString();
+const targetId = new Types.ObjectId().toString();
+
+describe('Task 1 live HTTP wiring with isolated dependencies', () => {
+  let app: any;
+  let role = UserRole.ADMIN;
+  let active = true;
+  const providerId = new Types.ObjectId().toString();
+  const flightId = new Types.ObjectId().toString();
+  let assignedProviderId: string | null = null;
+  const listBookings = jest.fn<any>();
+  const getFlightReport = jest.fn<any>();
+  const listAccounts = jest.fn<any>();
+  const auditList = jest.fn<any>();
+  const reset = jest.fn<any>();
+  const record = jest.fn<any>();
+  const endSession = jest.fn<any>();
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [AdminController, ProviderBookingsController],
+      providers: [
+        {
+          provide: AccountLifecycleService,
+          useValue: { notifyAccount: async () => {} },
+        },
+        {
+          provide: ProviderStatusPersistenceService,
+          useValue: { setActive: async () => ({}) },
+        },
+        {
+          provide: UsersService,
+          useValue: {
+            findById: async () => ({
+              _id: new Types.ObjectId(adminId),
+              role,
+              status: active ? UserStatus.ACTIVE : UserStatus.SUSPENDED,
+              tokenVersion: 0,
+              assignedProviderId,
+            }),
+            updateLastActivity: async () => true,
+            adminResetPassword: reset,
+          },
+        },
+        {
+          provide: JwtService,
+          useValue: {
+            verifyAsync: async () => ({ sub: adminId, tokenVersion: 0 }),
+          },
+        },
+        { provide: AdminService, useValue: { listAccounts } },
+        { provide: BookingInspectionService, useValue: { listBookings } },
+        { provide: FlightsService, useValue: { getBookingReport: getFlightReport } },
+        {
+          provide: AuditLogsService,
+          useValue: { list: auditList, create: record },
+        },
+        {
+          provide: getConnectionToken(),
+          useValue: {
+            collection: () => ({
+              findOne: async () => ({
+                airlineId: new Types.ObjectId(providerId),
+                moderatorId: new Types.ObjectId(adminId),
+              }),
+            }),
+            startSession: async () => ({
+              withTransaction: async (fn: any) => fn(),
+              endSession,
+            }),
+          },
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication({ logger: false });
+    app.use(cookieParser());
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
+    await app.init();
+  });
+  beforeEach(() => {
+    role = UserRole.ADMIN;
+    active = true;
+    assignedProviderId = null;
+    jest.clearAllMocks();
+    listBookings.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      totalPages: 0,
+    });
+    getFlightReport.mockResolvedValue({ bookings: [], availabilityByCabin: [], pagination: { page: 1, pageSize: 10, total: 0, pages: 0 } });
+    listAccounts.mockResolvedValue({ items: [] });
+    auditList.mockResolvedValue({ items: [] });
+    reset.mockResolvedValue({
+      temporaryPassword: 'MustNeverBeReturned9',
+      mustChangePassword: true,
+    });
+    record.mockResolvedValue({});
+  });
+  afterAll(async () => app.close());
+
+  it('requires a cookie and an active admin before inspecting bookings', async () => {
+    await request(app.getHttpServer()).get('/api/admin/bookings').expect(401);
+    role = UserRole.TRAVELER;
+    await request(app.getHttpServer())
+      .get('/api/admin/bookings')
+      .set('Cookie', 'access_token=test')
+      .expect(403);
+    role = UserRole.ADMIN;
+    active = false;
+    await request(app.getHttpServer())
+      .get('/api/admin/bookings')
+      .set('Cookie', 'access_token=test')
+      .expect(401);
+    expect(listBookings).not.toHaveBeenCalled();
+  });
+  it('forwards validated booking filters and rejects invalid input', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/bookings?type=hotel&status=Confirmed&page=2')
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    expect(listBookings).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'hotel', status: 'Confirmed', page: 2 }),
+    );
+    await request(app.getHttpServer())
+      .get('/api/admin/bookings?page=0')
+      .set('Cookie', 'access_token=test')
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/admin/bookings?userId=override')
+      .set('Cookie', 'access_token=test')
+      .expect(400);
+    expect(listBookings).toHaveBeenCalledTimes(1);
+  });
+  it('exposes fixed-size account listing and filterable audit routes', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/accounts?page=2&role=traveler')
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    expect(listAccounts).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 2, role: 'traveler' }),
+    );
+    await request(app.getHttpServer())
+      .get('/api/admin/audit-logs/search?action=suspend')
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    expect(auditList).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'suspend' }),
+    );
+  });
+  it('limits hotel moderator inspection to the assigned provider', async () => {
+    role = UserRole.HOTEL_MODERATOR;
+    assignedProviderId = new Types.ObjectId().toString();
+    await request(app.getHttpServer())
+      .get(`/api/hotels/${providerId}/reservations`)
+      .set('Cookie', 'access_token=test')
+      .expect(403);
+    expect(listBookings).not.toHaveBeenCalled();
+    assignedProviderId = providerId;
+    await request(app.getHttpServer())
+      .get(`/api/hotels/${providerId}/reservations`)
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    expect(listBookings).toHaveBeenCalledWith(expect.anything(), {
+      type: 'hotel',
+      providerId,
+    });
+  });
+
+  it('limits flight inspection to the assigned airline and rejects client scope overrides', async () => {
+    role = UserRole.AIRLINE_MODERATOR;
+    assignedProviderId = new Types.ObjectId().toString();
+    await request(app.getHttpServer())
+      .get(`/api/flights/${flightId}/bookings`)
+      .set('Cookie', 'access_token=test')
+      .expect(403);
+    assignedProviderId = providerId;
+    await request(app.getHttpServer())
+      .get(`/api/flights/${flightId}/bookings`)
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    expect(getFlightReport).toHaveBeenCalledWith(flightId, providerId, 1);
+    await request(app.getHttpServer())
+      .get(`/api/flights/${flightId}/bookings?providerId=override`)
+      .set('Cookie', 'access_token=test')
+      .expect(400);
+    expect(getFlightReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets the admin-chosen password, uses the verified actor, and omits credentials', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/api/admin/users/${targetId}/reset-password`)
+      .set('Cookie', 'access_token=test')
+      .send({ password: 'TemporarySecret9' })
+      .expect(201);
+    expect(reset).toHaveBeenCalledWith(
+      targetId,
+      expect.anything(),
+      'TemporarySecret9',
+    );
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ performedBy: adminId, targetUserId: targetId }),
+      expect.anything(),
+    );
+    expect(JSON.stringify(response.body)).not.toMatch(
+      /TemporarySecret|MustNeverBeReturned|temporaryPassword/,
+    );
+    expect(endSession).toHaveBeenCalledTimes(1);
+  });
+  it('rejects weak passwords and client-controlled actor or status before writing', async () => {
+    for (const body of [
+      { password: 'weak' },
+      { password: 'TemporarySecret9', performedBy: targetId },
+      { password: 'TemporarySecret9', mustChangePassword: false },
+    ]) {
+      await request(app.getHttpServer())
+        .post(`/api/admin/users/${targetId}/reset-password`)
+        .set('Cookie', 'access_token=test')
+        .send(body)
+        .expect(400);
+    }
+    expect(reset).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+  it('does not report success when audit persistence fails and always ends the session', async () => {
+    record.mockRejectedValueOnce(new Error('database failure'));
+    await request(app.getHttpServer())
+      .post(`/api/admin/users/${targetId}/reset-password`)
+      .set('Cookie', 'access_token=test')
+      .send({ password: 'TemporarySecret9' })
+      .expect(500);
+    expect(endSession).toHaveBeenCalledTimes(1);
+  });
+});
