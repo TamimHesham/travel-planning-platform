@@ -5,6 +5,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -32,12 +34,14 @@ import {
 } from './schemas/policy-acceptance.schema';
 import { STRIPE_CLIENT } from './stripe.provider';
 
-// Must match Member 4's enum value for "Pending Payment"
+// Member 4's status value for "Pending Payment"
 const PENDING_PAYMENT_STATUS = 'pending_payment';
+const SWEEP_INTERVAL_MS = 30_000;
 
 @Injectable()
-export class PaymentsService {
+export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PaymentsService.name);
+  private timer?: NodeJS.Timeout;
 
   constructor(
     @InjectModel(Payment.name)
@@ -51,6 +55,17 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly refunds: RefundsService,
   ) {}
+
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      void this.cancelStalePaymentIntents();
+    }, SWEEP_INTERVAL_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
 
   // ---------- helpers ----------
 
@@ -72,6 +87,15 @@ export class PaymentsService {
       throw new NotFoundException('Booking not found');
     }
     return booking;
+  }
+
+  private isPayable(booking: BookingForPayment | null): boolean {
+    return (
+      !!booking &&
+      booking.status === PENDING_PAYMENT_STATUS &&
+      !!booking.holdExpiresAt &&
+      booking.holdExpiresAt > new Date()
+    );
   }
 
   private toMinorUnits(amount: number): number {
@@ -96,6 +120,12 @@ export class PaymentsService {
 
   async acceptPolicies(type: BookingType, bookingId: string, userId: string) {
     const booking = await this.loadOwnedBooking(type, bookingId, userId);
+    if (!this.isPayable(booking)) {
+      throw new ConflictException('Booking is not awaiting payment');
+    }
+    // The booking module requires this before it will confirm a payment
+    await this.gateways[type].recordPolicyAcceptance(userId, bookingId);
+
     const acceptance = await this.acceptanceModel.findOneAndUpdate(
       {
         bookingType: type,
@@ -126,7 +156,7 @@ export class PaymentsService {
     if (booking.status !== PENDING_PAYMENT_STATUS) {
       throw new ConflictException('Booking is not awaiting payment');
     }
-    if (!booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
+    if (!this.isPayable(booking)) {
       throw new ConflictException('The booking hold has expired');
     }
 
@@ -135,7 +165,7 @@ export class PaymentsService {
       bookingId: new Types.ObjectId(dto.bookingId),
       userId: new Types.ObjectId(userId),
     });
-    if (!accepted) {
+    if (!accepted || !booking.policiesAccepted) {
       throw new BadRequestException(
         'You must accept the provider policies before paying',
       );
@@ -151,9 +181,7 @@ export class PaymentsService {
       return this.retryPayment(userId, existing.id);
     }
 
-    const currency = (
-      this.config.get<string>('PLATFORM_CURRENCY') ?? booking.currency
-    ).toLowerCase();
+    const currency = booking.currency.toLowerCase();
 
     const payment = new this.paymentModel({
       userId: new Types.ObjectId(userId),
@@ -198,11 +226,7 @@ export class PaymentsService {
       payment.bookingId.toString(),
       userId,
     );
-    if (
-      booking.status !== PENDING_PAYMENT_STATUS ||
-      !booking.holdExpiresAt ||
-      booking.holdExpiresAt <= new Date()
-    ) {
+    if (!this.isPayable(booking)) {
       throw new ConflictException('The booking hold has expired');
     }
 
@@ -263,23 +287,61 @@ export class PaymentsService {
     return payment;
   }
 
-  /** Called by Member 4's hold-expiry job (PAY-01: cancel intent on expiry). */
+  // ---------- hold expiry ----------
+
+  /** Cancels the PaymentIntent of every open payment whose hold is over. */
+  async cancelStalePaymentIntents() {
+    if (!this.stripe) return;
+    try {
+      const open = await this.paymentModel
+        .find({
+          status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+        })
+        .limit(100);
+      for (const payment of open) {
+        const booking = await this.gateways[
+          payment.bookingType
+        ].getBookingForPayment(payment.bookingId.toString());
+        if (!this.isPayable(booking)) {
+          await this.cancelPaymentIntent(
+            payment.bookingType,
+            payment.bookingId.toString(),
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`Hold-expiry sweep failed: ${(err as Error).message}`);
+    }
+  }
+
   async cancelPaymentIntent(type: BookingType, bookingId: string) {
-    const payment = await this.paymentModel.findOne({
+    const stripe = this.stripe;
+    if (!stripe) return;
+
+    const payments = await this.paymentModel.find({
       bookingType: type,
       bookingId: new Types.ObjectId(bookingId),
       status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
     });
-    if (!payment || !this.stripe) return;
 
-    try {
-      await this.stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
-    } catch (err) {
-      // Already cancelled or succeeded: nothing more to do
-      this.logger.warn(`Could not cancel intent: ${(err as Error).message}`);
+    for (const payment of payments) {
+      try {
+        await stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
+      } catch (err) {
+        try {
+          const intent = await stripe.paymentIntents.retrieve(
+            payment.stripePaymentIntentId,
+          );
+          // Already paid: the webhook decides what happens next
+          if (intent.status === 'succeeded') continue;
+        } catch {
+          // Could not check the intent: fall through and mark it cancelled
+        }
+        this.logger.warn(`Could not cancel intent: ${(err as Error).message}`);
+      }
+      payment.status = PaymentStatus.CANCELLED;
+      await payment.save();
     }
-    payment.status = PaymentStatus.CANCELLED;
-    await payment.save();
   }
 
   // ---------- Stripe webhook ----------
@@ -316,22 +378,21 @@ export class PaymentsService {
       return;
     }
 
-    if (payment.status !== PaymentStatus.SUCCEEDED) {
-      payment.status = PaymentStatus.SUCCEEDED;
-      payment.failureReason = null;
-      await payment.save();
-    }
+    const alreadyRecorded = payment.status === PaymentStatus.SUCCEEDED;
 
-    // Always call confirmPayment: it is idempotent, and Stripe retries
-    // the webhook if a previous attempt failed halfway.
     try {
+      // Idempotent: safe when Stripe retries the webhook
       await this.gateways[payment.bookingType].confirmPayment(
         payment.bookingId.toString(),
         payment.id,
       );
     } catch (err) {
       if (err instanceof ConflictException) {
-        // Paid after the hold expired or the booking was cancelled.
+        // Paid after the hold expired or the booking was cancelled
+        if (!alreadyRecorded) {
+          payment.status = PaymentStatus.SUCCEEDED;
+          await payment.save();
+        }
         this.logger.warn(
           `Payment ${payment.id} arrived for a non-payable booking. Refunding in full.`,
         );
@@ -339,6 +400,24 @@ export class PaymentsService {
         return;
       }
       throw err; // other errors: let Stripe retry the webhook
+    }
+
+    if (!alreadyRecorded) {
+      payment.status = PaymentStatus.SUCCEEDED;
+      payment.failureReason = null;
+      await payment.save();
+
+      await this.notifications.create(
+        payment.userId,
+        NotificationType.BOOKING_CONFIRMED,
+        'Booking confirmed',
+        `Your payment of ${payment.amount} ${payment.currency} was received and your booking is confirmed.`,
+        {
+          bookingId: payment.bookingId,
+          bookingType: payment.bookingType,
+          paymentId: payment.id,
+        },
+      );
     }
   }
 

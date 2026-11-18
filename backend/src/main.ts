@@ -10,7 +10,8 @@ async function bootstrap() {
   // Development workaround for MongoDB Atlas DNS resolution.
   dns.setServers(['8.8.8.8']);
 
-  const app = await NestFactory.create(AppModule);
+  // rawBody is required to verify Stripe webhook signatures
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
   app.setGlobalPrefix('api');
 

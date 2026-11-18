@@ -1,37 +1,31 @@
-import { CancellationTier } from '../../refunds/utils/refund-calculator';
+import { RefundStatus } from '../../refunds/schemas/refund.schema';
 import { BookingType } from '../schemas/payment.schema';
 
-/** What payments needs to know about a booking (flight or hotel). */
+/** What payments and refunds need to know about a flight or hotel booking. */
 export interface BookingForPayment {
   id: string;
   type: BookingType;
   userId: string;
   totalAmount: number;
   currency: string;
-  // Member 4's status value for "Pending Payment" is compared in the service
+  /** pending_payment | confirmed | completed | expired | cancelled */
   status: string;
   holdExpiresAt: Date | null;
-  // Departure date (flight) or check-in date (hotel), used for refund tiers
-  refundReferenceDate: Date;
-  cancellationTiers: CancellationTier[];
-  // Provider policies shown to the user before payment (PAY-02)
+  policiesAccepted: boolean;
+  /** Provider policies shown to the user before payment (PAY-02). */
   policies: Record<string, unknown>;
+  refundAmount: number;
+  refundStatus: string | null;
+  cancellationReason: string | null;
 }
 
-export interface RefundInfo {
-  refundId: string;
-  amount: number;
-  status: 'pending' | 'refunded' | 'failed';
-}
-
-/**
- * Implemented by Member 4 (FlightBookingsService, HotelBookingsService).
- * Payments depends only on this interface.
- */
 export interface BookingGateway {
-  getBookingForPayment(bookingId: string): Promise<BookingForPayment>;
+  getBookingForPayment(bookingId: string): Promise<BookingForPayment | null>;
+  /** Throws ConflictException unless the booking has an active hold. */
+  recordPolicyAcceptance(userId: string, bookingId: string): Promise<void>;
   /** Idempotent. Throws ConflictException if the booking is no longer payable. */
   confirmPayment(bookingId: string, paymentId: string): Promise<void>;
-  /** Idempotent. Called whenever a refund's status changes. */
-  markRefunded(bookingId: string, info: RefundInfo): Promise<void>;
+  markRefundStatus(bookingId: string, status: RefundStatus): Promise<void>;
+  /** Cancelled bookings with a positive refund that is still pending. */
+  findCancelledAwaitingRefund(): Promise<BookingForPayment[]>;
 }
