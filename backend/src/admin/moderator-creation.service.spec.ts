@@ -1,254 +1,238 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/mongoose';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { instanceToPlain, plainToInstance } from 'class-transformer';
+import { Connection, Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
+import { plainToInstance, instanceToPlain } from 'class-transformer';
 import { UsersService } from '../users/users.service';
-import { User, UserRole } from '../users/schemas/user.schema';
-import { AdminPlanningTestModule as AdminModule } from '../../test/helpers/admin-planning-test.module';
-import {
-  CreateModeratorDto,
-  CreatedModeratorResponseDto,
-  ModeratorProviderType,
-} from './dto/pending-create-moderator.dto';
+import { UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AirlinesService } from '../airlines/airlines.service';
+import { CreateModeratorDto } from './dto/create-moderator.dto';
+import { CreateModeratorDto as LegacyImportDto } from './dto/pending-create-moderator.dto';
 import { ModeratorCreationService } from './moderator-creation.service';
-
-// Synthetic test input only; never reads credentials from configuration.
+const actorId = '507f1f77bcf86cd799439011';
+const providerId = '507f1f77bcf86cd799439013';
 const valid = () => ({
-  firstName: '  Amina  ',
-  lastName: '  Hassan  ',
-  email: '  AMINA@EXAMPLE.TEST  ',
-  password: 'Temporary123',
-  role: UserRole.MODERATOR,
-  providerType: ModeratorProviderType.AIRLINE,
-  providerId: '507f1f77bcf86cd799439011',
+  firstName: '  Test  ',
+  lastName: '  Moderator  ',
+  email: '  TEST@EXAMPLE.TEST  ',
+  role: UserRole.AIRLINE_MODERATOR,
+  assignedProviderId: providerId,
+  temporaryPassword: 'SyntheticTemporary123',
 });
-
 function setup() {
   const users = {
-    findByEmail: jest.fn().mockResolvedValue(null),
-    createUser: jest.fn(),
-    findByEmailWithPassword: jest.fn(),
+    createModerator: jest.fn().mockResolvedValue({
+      message: 'Moderator created successfully',
+      moderator: { id: 'new-id', role: UserRole.AIRLINE_MODERATOR },
+    }),
   };
+  const airlines = {
+    findOne: jest
+      .fn()
+      .mockResolvedValue({ _id: new Types.ObjectId(providerId) }),
+  };
+  const actor = { role: UserRole.ADMIN, status: UserStatus.ACTIVE };
+  const query = {
+    select: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockReturnThis(),
+    exec: jest.fn().mockResolvedValue(actor),
+  };
+  const connection = {
+    model: jest
+      .fn()
+      .mockReturnValue({ findById: jest.fn().mockReturnValue(query) }),
+  };
+  const session = {
+    inTransaction: jest.fn().mockReturnValue(true),
+  } as unknown as ClientSession;
   const service = new ModeratorCreationService(
     users as unknown as UsersService,
+    airlines as unknown as AirlinesService,
+    connection as unknown as Connection,
   );
-  return { service, users };
+  return { service, users, airlines, actor, query, session };
 }
 
-describe('ACC-13 moderator creation boundary (offline, persistence blocked)', () => {
-  it.each(Object.values(ModeratorProviderType))(
-    'validates one %s assignment but never persists or claims success',
-    async (providerType) => {
-      const { service, users } = setup();
-      await expect(
-        service.createModerator({ ...valid(), providerType }),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-      expect(users.findByEmail).toHaveBeenCalledWith('amina@example.test');
-      expect(users.createUser).not.toHaveBeenCalled();
-      expect(users.findByEmailWithPassword).not.toHaveBeenCalled();
-    },
-  );
-
-  it('normalizes names/email but never trims or returns the temporary password', () => {
-    const input = { ...valid(), password: '  Temporary123  ' };
+describe('ACC-13 safe creation policy and owner delegation (offline)', () => {
+  it('uses one canonical DTO including the old import path and excludes the submitted password on serialization', () => {
+    expect(LegacyImportDto).toBe(CreateModeratorDto);
+    const input = {
+      ...valid(),
+      temporaryPassword: '  SyntheticTemporary123  ',
+    };
     const dto = plainToInstance(CreateModeratorDto, input);
-    expect(dto.firstName).toBe('Amina');
-    expect(dto.lastName).toBe('Hassan');
-    expect(dto.email).toBe('amina@example.test');
-    expect(dto.password).toBe(input.password);
-    expect(instanceToPlain(dto)).not.toHaveProperty('password');
-    expect(input.email).toBe('  AMINA@EXAMPLE.TEST  ');
+    expect(dto).toMatchObject({
+      firstName: 'Test',
+      lastName: 'Moderator',
+      email: 'test@example.test',
+      temporaryPassword: input.temporaryPassword,
+    });
+    expect(instanceToPlain(dto)).not.toHaveProperty('temporaryPassword');
   });
-
-  it('rejects duplicate email via the existing user interface without creating anything', async () => {
-    const { service, users } = setup();
-    users.findByEmail.mockResolvedValueOnce({ _id: 'existing-account' });
-    await expect(service.createModerator(valid())).rejects.toBeInstanceOf(
-      ConflictException,
+  it('validates airline existence with the exported owner method and delegates account creation once', async () => {
+    const { service, users, airlines, query, session } = setup();
+    const result = await service.createModerator(
+      { ...valid(), assignedProviderId: providerId.toUpperCase() },
+      session,
+      actorId,
     );
-    expect(users.findByEmail).toHaveBeenCalledWith('amina@example.test');
-    expect(users.createUser).not.toHaveBeenCalled();
+    expect(airlines.findOne).toHaveBeenCalledWith(providerId.toUpperCase());
+    expect(users.createModerator).toHaveBeenCalledTimes(1);
+    expect(users.createModerator).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: 'Test',
+        email: 'test@example.test',
+        role: UserRole.AIRLINE_MODERATOR,
+        assignedProviderId: providerId,
+      }),
+      session,
+    );
+    expect(query.select).toHaveBeenCalledWith({ role: 1, status: 1 });
+    expect(query.session).toHaveBeenCalledWith(session);
+    expect(result).toEqual(await users.createModerator.mock.results[0].value);
   });
-
+  it('delegates hotel provider validation and assignment to the account owner in the same transaction', async () => {
+    const { service, users, airlines, session } = setup();
+    await service.createModerator(
+      { ...valid(), role: UserRole.HOTEL_MODERATOR },
+      session,
+      actorId,
+    );
+    expect(users.createModerator).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: UserRole.HOTEL_MODERATOR,
+        assignedProviderId: providerId,
+      }),
+      session,
+    );
+    expect(airlines.findOne).not.toHaveBeenCalled();
+  });
+  it('rejects nonexistent/wrong-provider IDs through the airline lookup', async () => {
+    const { service, users, airlines, session } = setup();
+    airlines.findOne.mockRejectedValueOnce(
+      new NotFoundException('Airline not found'),
+    );
+    await expect(
+      service.createModerator(valid(), session, actorId),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(users.createModerator).not.toHaveBeenCalled();
+  });
+  it('propagates the owner duplicate-email rejection', async () => {
+    const { service, users, session } = setup();
+    users.createModerator.mockRejectedValueOnce(
+      new ConflictException('Email is already registered'),
+    );
+    await expect(
+      service.createModerator(valid(), session, actorId),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+  it('maps the duplicate-email race to a safe 409 without driver details', async () => {
+    const { service, users, session } = setup();
+    users.createModerator.mockRejectedValueOnce({
+      code: 11000,
+      message: 'private-hash-value',
+      keyValue: { email: 'private-email' },
+    });
+    try {
+      await service.createModerator(valid(), session, actorId);
+      throw new Error('Expected rejection');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(JSON.stringify(error)).not.toContain('private-');
+    }
+  });
   it.each([
     ['firstName', ''],
     ['firstName', '   '],
-    ['firstName', 'a'.repeat(51)],
-    ['firstName', 123],
+    ['firstName', 'x'.repeat(51)],
     ['lastName', ''],
-    ['lastName', '   '],
-    ['lastName', 'a'.repeat(51)],
+    ['lastName', null],
     ['email', 'invalid'],
-    ['email', ''],
-    ['email', null],
-    ['password', 'short1'],
-    ['password', 'abcdefgh'],
-    ['password', '12345678'],
-    ['password', 'a1'.repeat(65)],
-    ['password', null],
-    ['password', {}],
+    ['temporaryPassword', 'short1'],
+    ['temporaryPassword', 'abcdefgh'],
+    ['temporaryPassword', '12345678'],
+    ['temporaryPassword', 'a1'.repeat(65)],
+    ['temporaryPassword', null],
     ['role', UserRole.ADMIN],
     ['role', UserRole.TRAVELER],
-    ['role', 'airline_moderator'],
-    ['providerType', 'both'],
-    ['providerType', ['airline', 'hotel']],
-    ['providerType', null],
-    ['providerId', 'invalid'],
-    ['providerId', ['507f1f77bcf86cd799439011']],
-    ['providerId', null],
-  ])('rejects invalid %s before querying accounts', async (field, value) => {
-    const { service, users } = setup();
+    ['role', UserRole.MODERATOR],
+    ['assignedProviderId', null],
+    ['assignedProviderId', 'bad'],
+    ['assignedProviderId', [providerId]],
+  ])('rejects invalid %s before owner reads/writes', async (field, value) => {
+    const { service, users, airlines, session, query } = setup();
     await expect(
-      service.createModerator({ ...valid(), [field]: value }),
+      service.createModerator({ ...valid(), [field]: value }, session, actorId),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(users.findByEmail).not.toHaveBeenCalled();
-    expect(users.createUser).not.toHaveBeenCalled();
+    expect(users.createModerator).not.toHaveBeenCalled();
+    expect(airlines.findOne).not.toHaveBeenCalled();
+    expect(query.exec).not.toHaveBeenCalled();
   });
-
   it.each([
     'firstName',
     'lastName',
     'email',
-    'password',
+    'temporaryPassword',
     'role',
-    'providerType',
-    'providerId',
+    'assignedProviderId',
   ])('requires %s', async (field) => {
-    const { service, users } = setup();
+    const { service, session } = setup();
     const input: Record<string, unknown> = valid();
     delete input[field];
-    await expect(service.createModerator(input)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-    expect(users.findByEmail).not.toHaveBeenCalled();
+    await expect(
+      service.createModerator(input, session, actorId),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
-
-  it.each([null, [], 'invalid', {}])(
-    'rejects invalid root input',
-    async (input) => {
-      const { service, users } = setup();
-      await expect(service.createModerator(input)).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
-      expect(users.findByEmail).not.toHaveBeenCalled();
-    },
-  );
-
   it.each([
-    {
-      airlineId: '507f1f77bcf86cd799439011',
-      hotelId: '507f1f77bcf86cd799439012',
-    },
-    { providerIds: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012'] },
-    { passwordHash: 'client-provided-hash' },
-    { mustChangePassword: false },
-    { status: 'active' },
-    { acceptTerms: true },
-  ])(
-    'rejects extra assignment/account fields instead of mass assigning them',
-    async (extra) => {
-      const { service, users } = setup();
-      await expect(
-        service.createModerator({ ...valid(), ...extra }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-      expect(users.findByEmail).not.toHaveBeenCalled();
-      expect(users.createUser).not.toHaveBeenCalled();
-    },
-  );
-
-  it('keeps temporary passwords and raw DTOs out of validation/conflict/blocked errors', async () => {
-    const { service, users } = setup();
-    const password = valid().password;
-    const inputs = [{ ...valid(), providerId: 'invalid' }, valid(), valid()];
-    users.findByEmail
-      .mockResolvedValueOnce({ _id: 'existing' })
-      .mockResolvedValueOnce(null);
-    for (const input of inputs) {
-      try {
-        await service.createModerator(input);
-        throw new Error('Expected rejection');
-      } catch (error) {
-        expect(error).toBeInstanceOf(Error);
-        const serialized = JSON.stringify(error);
-        expect(serialized).not.toContain(password);
-        expect(serialized).not.toContain('AMINA@EXAMPLE.TEST');
-        expect(serialized).not.toContain('target');
-      }
-    }
+    null,
+    [],
+    {},
+    'invalid',
+    { ...valid(), providerType: 'hotel' },
+    { ...valid(), providerId },
+    { ...valid(), providerIds: [providerId] },
+    { ...valid(), airlineId: providerId, hotelId: actorId },
+    { ...valid(), password: 'SyntheticTemporary123' },
+    { ...valid(), mustChangePassword: false },
+    { ...valid(), passwordHash: 'private-value' },
+  ])('rejects malformed/extra provider/account input: %p', async (input) => {
+    const { service, session, users } = setup();
+    await expect(
+      service.createModerator(input, session, actorId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.createModerator).not.toHaveBeenCalled();
   });
-
-  it('propagates lookup failure without falling back to ordinary user creation', async () => {
-    const { service, users } = setup();
-    users.findByEmail.mockRejectedValueOnce(
-      new Error('simulated lookup failure'),
-    );
-    await expect(service.createModerator(valid())).rejects.toThrow(
-      'simulated lookup failure',
-    );
-    expect(users.createUser).not.toHaveBeenCalled();
+  it.each([
+    UserRole.TRAVELER,
+    UserRole.AIRLINE_MODERATOR,
+    UserRole.HOTEL_MODERATOR,
+    UserRole.MODERATOR,
+  ])('rejects %s actor roles', async (role) => {
+    const { service, session, actor, users } = setup();
+    actor.role = role;
+    await expect(
+      service.createModerator(valid(), session, actorId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(users.createModerator).not.toHaveBeenCalled();
   });
-
-  it('compiles with mocked owner interfaces and documents models without exposing any route', async () => {
-    const { users } = setup();
-    const module = await Test.createTestingModule({ imports: [AdminModule] })
-      .overrideProvider(UsersService)
-      .useValue(users)
-      .overrideProvider(getModelToken(User.name))
-      .useValue({})
-      .compile();
-    try {
-      expect(module.get(ModeratorCreationService)).toBeInstanceOf(
-        ModeratorCreationService,
-      );
-      const app = module.createNestApplication();
-      try {
-        const document = SwaggerModule.createDocument(
-          app,
-          new DocumentBuilder()
-            .setTitle('ACC-13 offline')
-            .setVersion('1')
-            .build(),
-          { extraModels: [CreateModeratorDto, CreatedModeratorResponseDto] },
-        );
-        expect(document.paths).toEqual({});
-        const request = document.components?.schemas?.CreateModeratorDto;
-        const response =
-          document.components?.schemas?.CreatedModeratorResponseDto;
-        expect(request).toEqual(
-          expect.objectContaining({
-            properties: expect.objectContaining({
-              password: expect.objectContaining({
-                writeOnly: true,
-                format: 'password',
-              }),
-              providerType: expect.objectContaining({
-                enum: ['airline', 'hotel'],
-              }),
-              role: expect.objectContaining({ enum: ['moderator'] }),
-            }),
-          }),
-        );
-        if (!response || !('properties' in response))
-          throw new Error('Missing response schema');
-        expect(Object.keys(response.properties ?? {}).sort()).toEqual([
-          'email',
-          'id',
-          'mustChangePassword',
-          'name',
-          'providerId',
-          'providerType',
-          'role',
-        ]);
-      } finally {
-        await app.close();
-      }
-    } finally {
-      await module.close();
-    }
+  it('requires an active transaction and administrator identity', async () => {
+    const { service, session, users } = setup();
+    await expect(
+      service.createModerator(valid(), session, 'invalid'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.createModerator(valid(), undefined, actorId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    jest.mocked(session.inTransaction).mockReturnValue(false);
+    await expect(
+      service.createModerator(valid(), session, actorId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.createModerator).not.toHaveBeenCalled();
   });
 });

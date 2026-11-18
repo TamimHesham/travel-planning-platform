@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "admin.controller.ts",
+    "admin.module.ts",
+    "booking-inspection.reader.ts",
+    "booking-inspection.service.ts",
+    "booking-inspection.service.spec.ts",
+    "booking-inspection.http.spec.ts",
+    "dto/booking-inspection.dto.ts"
+  ]
+}

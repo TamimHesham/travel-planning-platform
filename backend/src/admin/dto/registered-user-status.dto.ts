@@ -11,10 +11,24 @@ export class RegisteredUserTargetDto {
   targetId: string;
 }
 
-// Future guarded response model; current blocked operations never return success.
+// Existing shared route path: traveler policy is ACC-16, moderator persistence
+// remains the already integrated path. Role is read from trusted account data.
+export class AccountStatusPathDto {
+  @ApiProperty({
+    description: 'Account ID from the path; administrators are not eligible',
+    pattern: '^[a-fA-F0-9]{24}$',
+  })
+  @IsMongoId()
+  id: string;
+}
+
+// Preserve the actual owner response contract.
 export class RegisteredUserStatusResponseDto {
   @ApiProperty()
-  id: string;
+  message: string;
+
+  @ApiProperty()
+  userId: string;
 
   @ApiProperty({ enum: [UserStatus.ACTIVE, UserStatus.SUSPENDED] })
   status: UserStatus.ACTIVE | UserStatus.SUSPENDED;

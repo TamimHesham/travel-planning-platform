@@ -5,11 +5,15 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  Optional,
 } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
 import { isMongoId, validateSync } from 'class-validator';
 import { UsersService } from '../users/users.service';
-import { UserRole, UserStatus } from '../users/schemas/user.schema';
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import {
   AuditAction,
   AuditTargetType,
@@ -19,7 +23,7 @@ import { AdminPasswordResetDto } from './dto/admin-password-reset.dto';
 
 export interface AdminPasswordResetPlan {
   targetId: string;
-  targetRole: UserRole.TRAVELER | UserRole.MODERATOR;
+  targetRole: Exclude<UserRole, UserRole.ADMIN>;
   currentStatus: UserStatus.ACTIVE | UserStatus.SUSPENDED;
   requiresPasswordChange: true;
   audit: RecordAuditLogDto;
@@ -27,13 +31,32 @@ export interface AdminPasswordResetPlan {
 
 @Injectable()
 export class AdminPasswordResetService {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    @Optional() @InjectConnection() private readonly connection?: Connection,
+  ) {}
+
+  private async readAccount(id: string, session?: ClientSession) {
+    if (!session) return this.users.findById(id);
+    if (!this.connection)
+      throw new ServiceUnavailableException(
+        'Transactional account reads are unavailable',
+      );
+    return this.connection
+      .model<User>(User.name)
+      .findById(id)
+      .select({ role: 1, status: 1 })
+      .session(session)
+      .lean()
+      .exec();
+  }
 
   // ACC-07a: Read-only preparation, not authentication or password persistence.
   // actorId comes from Member 1's verified principal, never an HTTP request body.
   async preparePasswordReset(
     actorId: unknown,
     input: unknown,
+    session?: ClientSession,
   ): Promise<AdminPasswordResetPlan> {
     if (typeof actorId !== 'string' || !isMongoId(actorId)) {
       throw new ForbiddenException(
@@ -57,7 +80,7 @@ export class AdminPasswordResetService {
         fields: errors.map((error) => error.property),
       });
     }
-    const actor = await this.users.findById(actorId);
+    const actor = await this.readAccount(actorId, session);
     if (
       !actor ||
       actor.role !== UserRole.ADMIN ||
@@ -67,11 +90,13 @@ export class AdminPasswordResetService {
         'An authenticated active administrator is required',
       );
     }
-    const target = await this.users.findById(dto.targetId);
+    const target = await this.readAccount(dto.targetId, session);
     if (!target) throw new NotFoundException('Account not found');
     if (
       target.role !== UserRole.TRAVELER &&
-      target.role !== UserRole.MODERATOR
+      target.role !== UserRole.MODERATOR &&
+      target.role !== UserRole.AIRLINE_MODERATOR &&
+      target.role !== UserRole.HOTEL_MODERATOR
     ) {
       throw new ForbiddenException(
         'ACC-07a targets must be users or moderators',
@@ -95,19 +120,26 @@ export class AdminPasswordResetService {
         targetId: dto.targetId,
         action: AuditAction.RESET_PASSWORD,
         targetType:
-          target.role === UserRole.MODERATOR
-            ? AuditTargetType.MODERATOR
-            : AuditTargetType.USER,
+          target.role === UserRole.TRAVELER
+            ? AuditTargetType.USER
+            : AuditTargetType.MODERATOR,
       },
     };
   }
 
-  async resetPassword(actorId: unknown, input: unknown): Promise<never> {
-    await this.preparePasswordReset(actorId, input);
-    // No direct User writes, copied bcrypt implementation, lockout resets,
-    // registration fallback, success response or premature audit record.
-    throw new ServiceUnavailableException(
-      'ACC-07a secure password persistence and forced password change are blocked pending Member 1 interfaces',
-    );
+  async resetPassword(
+    actorId: unknown,
+    input: unknown,
+    session?: ClientSession,
+  ) {
+    const plan = await this.preparePasswordReset(actorId, input, session);
+    if (!session || !session.inTransaction()) {
+      throw new BadRequestException(
+        'Password reset execution requires the caller active transaction session',
+      );
+    }
+    // Member 1 alone generates/hashes the password, invalidates sessions and
+    // enforces forced change. Controller owns the one audit insert and handoff.
+    return this.users.adminResetPassword(plan.targetId, session);
   }
 }

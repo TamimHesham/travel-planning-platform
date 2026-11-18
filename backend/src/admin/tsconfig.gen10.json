@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "admin.module.ts",
+    "content-moderation.controller.ts",
+    "content-moderation.service.ts",
+    "content-moderation.reader.ts",
+    "content-moderation.owner-reader.ts",
+    "content-moderation.service.spec.ts",
+    "content-moderation.owner-reader.spec.ts",
+    "content-moderation.http.spec.ts",
+    "dto/content-moderation.dto.ts"
+  ]
+}

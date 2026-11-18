@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true, "incremental": false },
+  "include": [
+    "reference-data.service.ts",
+    "reference-data.service.spec.ts",
+    "reference-data.controller.ts",
+    "reference-data.module.ts",
+    "reference-data.dto.ts",
+    "reference-data.http.spec.ts",
+    "validate-reference-data.ts",
+    "validate-reference-data.spec.ts",
+    "seed-reference-data.ts",
+    "seed-reference-data.spec.ts",
+    "package-reference-data.ts",
+    "package-reference-data.spec.ts",
+    "../../test/helpers/reference-data-test.module.ts"
+  ]
+}

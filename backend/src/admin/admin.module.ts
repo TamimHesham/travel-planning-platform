@@ -1,3 +1,8 @@
+import { BlogModule } from '../blog/blog.module';
+import { AirlinesModule } from '../airlines/airlines.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { OwnerModerationReader } from './content-moderation.owner-reader';
+import { ContentModerationController } from './content-moderation.controller';
 import { AuthModule } from '../auth/auth.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { Module } from '@nestjs/common';
@@ -6,18 +11,7 @@ import { ProviderBookingsController } from './provider-bookings.controller';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { MongoBookingInspectionReader } from './mongo-booking-inspection.reader';
-import {
-  FlightBooking,
-  FlightBookingSchema,
-} from '../flight-bookings/schemas/flight-booking.schema';
-import {
-  HotelBooking,
-  HotelBookingSchema,
-} from '../hotel-bookings/schemas/hotel-booking.schema';
-import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
-import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
-import { MongooseModule } from '@nestjs/mongoose';
-import { User, UserSchema } from '../users/schemas/user.schema';
+import { BookingInspectionPersistenceModule } from './booking-inspection-persistence.module';
 import { UsersModule } from '../users/users.module';
 import { ModeratorCreationService } from './moderator-creation.service';
 import { RegisteredUserStatusService } from './registered-user-status.service';
@@ -25,27 +19,25 @@ import { ModeratorProviderStatusService } from './moderator-provider-status.serv
 import { AdminPasswordResetService } from './admin-password-reset.service';
 import { BookingInspectionService } from './booking-inspection.service';
 import { ContentModerationService } from './content-moderation.service';
-import {
-  MODERATION_READER,
-  UnavailableModerationReader,
-} from './content-moderation.reader';
+import { MODERATION_READER } from './content-moderation.reader';
 import { BOOKING_INSPECTION_READER } from './booking-inspection.reader';
 
 @Module({
   // ACC-14: Reuse the owner's existing schema. No new account schema or writes.
   imports: [
-    MongooseModule.forFeature([
-      { name: User.name, schema: UserSchema },
-      { name: FlightBooking.name, schema: FlightBookingSchema },
-      { name: HotelBooking.name, schema: HotelBookingSchema },
-      { name: Hotel.name, schema: HotelSchema },
-      { name: Airline.name, schema: AirlineSchema },
-    ]),
+    BookingInspectionPersistenceModule,
     UsersModule,
+    BlogModule,
+    AirlinesModule,
+    NotificationsModule,
     AuthModule,
     AuditLogsModule,
   ],
-  controllers: [AdminController, ProviderBookingsController],
+  controllers: [
+    AdminController,
+    ProviderBookingsController,
+    ContentModerationController,
+  ],
   providers: [
     AdminService,
     ProviderStatusPersistenceService,
@@ -55,7 +47,7 @@ import { BOOKING_INSPECTION_READER } from './booking-inspection.reader';
     AdminPasswordResetService,
     BookingInspectionService,
     ContentModerationService,
-    { provide: MODERATION_READER, useClass: UnavailableModerationReader },
+    { provide: MODERATION_READER, useClass: OwnerModerationReader },
     {
       provide: BOOKING_INSPECTION_READER,
       useClass: MongoBookingInspectionReader,

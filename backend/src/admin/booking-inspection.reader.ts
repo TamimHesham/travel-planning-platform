@@ -13,8 +13,14 @@ export interface BookingInspectionRecord {
   reference: string | null;
   userId: string;
   userName: string;
-  providerId: string;
-  providerName: string;
+  providers: readonly { id: string; name: string }[];
+  // Flight only: preserve ordered outbound/return segments and each airline.
+  segments?: readonly {
+    flightId: string;
+    providerId: string;
+    startDate: string;
+    endDate: string;
+  }[];
   startDate: string;
   endDate: string;
   amount: number;
@@ -38,7 +44,10 @@ export interface BookingInspectionReadRequest {
   ];
 }
 
-// The future Task 8 adapter must consume Member 4's owner read APIs and return
+// Integrated read contract implemented by MongoBookingInspectionReader.
+// No status refresh, expiry/completion sweep, writes or booking-module startup
+// may occur on the read path. Currency and persisted statuses are authoritative.
+// The Mongo adapter returns
 // ONE globally filtered/sorted/paginated flight+hotel page, never concatenate
 // two independently paginated pages or fetch all bookings into memory.
 export interface BookingInspectionReader {

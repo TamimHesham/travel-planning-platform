@@ -1,3 +1,7 @@
+import { RegisteredUserStatusService } from './registered-user-status.service';
+import { ModeratorProviderStatusService } from './moderator-provider-status.service';
+import { ModeratorCreationService } from './moderator-creation.service';
+import { AdminPasswordResetService } from './admin-password-reset.service';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
@@ -36,6 +40,12 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
     const module = await Test.createTestingModule({
       controllers: [AdminController, ProviderBookingsController],
       providers: [
+        ...[
+          RegisteredUserStatusService,
+          ModeratorProviderStatusService,
+          ModeratorCreationService,
+          AdminPasswordResetService,
+        ].map((provide) => ({ provide, useValue: {} })),
         {
           provide: AccountLifecycleService,
           useValue: { notifyAccount: async () => {} },
@@ -73,6 +83,17 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
         {
           provide: getConnectionToken(),
           useValue: {
+            model: () => ({
+              findById: () => ({
+                select: () => ({
+                  session: () => ({
+                    lean: () => ({
+                      exec: async () => ({ role: UserRole.TRAVELER }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
             collection: () => ({
               findOne: async () => ({
                 airlineId: new Types.ObjectId(providerId),
@@ -142,7 +163,7 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
       .set('Cookie', 'access_token=test')
       .expect(200);
     expect(listBookings).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'hotel', status: 'Confirmed', page: 2 }),
+      expect.objectContaining({ type: 'hotel', status: 'confirmed', page: 2 }),
     );
     await request(app.getHttpServer())
       .get('/api/admin/bookings?page=0')

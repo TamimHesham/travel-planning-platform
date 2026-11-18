@@ -66,11 +66,12 @@ function report(value: ModerationReportSnapshot): ModerationReportSnapshot {
     !value ||
     !isMongoId(value.id) ||
     !isMongoId(value.contentId) ||
-    !isMongoId(value.reporterId) ||
+    (value.reporterId !== null && !isMongoId(value.reporterId)) ||
     !Object.values(ModeratedContentType).includes(value.contentType) ||
     !Object.values(ModerationReportStatus).includes(value.status) ||
     typeof value.reason !== 'string' ||
     !value.reason.trim() ||
+    value.reason.length > 500 ||
     typeof value.createdAt !== 'string' ||
     !isISO8601(value.createdAt, { strict: true }) ||
     !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value.createdAt) ||
@@ -83,7 +84,7 @@ function report(value: ModerationReportSnapshot): ModerationReportSnapshot {
     contentType: value.contentType,
     contentId: value.contentId.toLowerCase(),
     reason: value.reason,
-    reporterId: value.reporterId.toLowerCase(),
+    reporterId: value.reporterId?.toLowerCase() ?? null,
     status: value.status,
     createdAt: value.createdAt,
   };
@@ -142,7 +143,7 @@ export class ContentModerationService {
   }
 
   // actorId must come from Member 1's authenticated principal. These account
-  // checks do not authenticate the identity or replace missing HTTP guards.
+  // checks do not authenticate the identity or replace the canonical HTTP guards.
   async listReports(
     actorId: unknown,
     input: unknown = {},
@@ -156,10 +157,7 @@ export class ContentModerationService {
         ...(dto.contentType ? { contentType: dto.contentType } : {}),
         offset: (page - 1) * 10,
         limit: 10,
-        sort: [
-          ['createdAt', 'desc'],
-          ['id', 'desc'],
-        ],
+        sort: [['createdAt', 'desc']],
       }),
     );
     if (

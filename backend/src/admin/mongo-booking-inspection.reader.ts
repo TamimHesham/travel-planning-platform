@@ -114,6 +114,41 @@ export class MongoBookingInspectionReader implements BookingInspectionReader {
           type: { $literal: type },
           reference: { $ifNull: ['$bookingReference', null] },
           userId: 1,
+          segments: flight
+            ? {
+                $map: {
+                  input: request.flightId ? [segment] : '$segments',
+                  as: 'segment',
+                  in: {
+                    flightId: { $toString: '$$segment.flightId' },
+                    providerId: { $toString: '$$segment.airlineId' },
+                    startDate: {
+                      $dateToString: {
+                        date: '$$segment.departureAtUtc',
+                        format: '%Y-%m-%dT%H:%M:%S.%LZ',
+                        timezone: '+00:00',
+                      },
+                    },
+                    endDate: {
+                      $dateToString: {
+                        date: '$$segment.arrivalAtUtc',
+                        format: '%Y-%m-%dT%H:%M:%S.%LZ',
+                        timezone: '+00:00',
+                      },
+                    },
+                  },
+                },
+              }
+            : '$$REMOVE',
+          providerIds: flight
+            ? {
+                $map: {
+                  input: request.flightId ? [segment] : '$segments',
+                  as: 'segment',
+                  in: '$$segment.airlineId',
+                },
+              }
+            : ['$hotelId'],
           providerId: flight
             ? { $getField: { field: 'airlineId', input: segment } }
             : '$hotelId',
@@ -175,7 +210,7 @@ export class MongoBookingInspectionReader implements BookingInspectionReader {
           {
             $lookup: {
               from: this.airlines.collection.name,
-              localField: 'providerId',
+              localField: 'providerIds',
               foreignField: '_id',
               pipeline: [{ $project: { name: 1 } }],
               as: 'airline',
@@ -184,7 +219,7 @@ export class MongoBookingInspectionReader implements BookingInspectionReader {
           {
             $lookup: {
               from: this.providers.collection.name,
-              localField: 'providerId',
+              localField: 'providerIds',
               foreignField: '_id',
               pipeline: [{ $project: { name: 1 } }],
               as: 'hotel',
@@ -199,6 +234,46 @@ export class MongoBookingInspectionReader implements BookingInspectionReader {
               currency: 1,
               status: 1,
               userId: { $toString: '$userId' },
+              segments: 1,
+              providers: {
+                $map: {
+                  input: { $setUnion: ['$providerIds', []] },
+                  as: 'providerId',
+                  in: {
+                    id: { $toString: '$$providerId' },
+                    name: {
+                      $let: {
+                        vars: {
+                          provider: {
+                            $arrayElemAt: [
+                              {
+                                $filter: {
+                                  input: {
+                                    $cond: [
+                                      { $eq: ['$type', 'flight'] },
+                                      '$airline',
+                                      '$hotel',
+                                    ],
+                                  },
+                                  as: 'provider',
+                                  cond: {
+                                    $eq: ['$$provider._id', '$$providerId'],
+                                  },
+                                },
+                              },
+                              0,
+                            ],
+                          },
+                        },
+                        in: {
+                          $ifNull: ['$$provider.name', 'Unavailable provider'],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+
               providerId: { $toString: '$providerId' },
               userName: {
                 $trim: {
@@ -280,6 +355,11 @@ export class MongoBookingInspectionReader implements BookingInspectionReader {
     return {
       items: (result?.items ?? []).map((row) => ({
         ...row,
+        providers: row.segments
+          ? [...new Set(row.segments.map((segment) => segment.providerId))].map(
+              (id) => row.providers.find((provider) => provider.id === id)!,
+            )
+          : row.providers,
         status:
           statusLabels[row.status] ?? (row.status as InspectionBookingStatus),
       })),

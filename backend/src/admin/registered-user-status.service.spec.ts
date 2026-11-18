@@ -3,8 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Connection } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -36,18 +37,49 @@ function setup(status = UserStatus.ACTIVE) {
       .mockImplementation(async (id: string) =>
         id === actorId ? actor : target,
       ),
+    suspendUser: jest
+      .fn()
+      .mockResolvedValue({
+        message: 'User account suspended successfully',
+        userId: targetId,
+        status: UserStatus.SUSPENDED,
+      }),
+    reactivateUser: jest
+      .fn()
+      .mockResolvedValue({
+        message: 'User account reactivated successfully',
+        userId: targetId,
+        status: UserStatus.ACTIVE,
+      }),
     createUser: jest.fn(),
     lockAccount: jest.fn(),
     resetFailedLoginAttempts: jest.fn(),
     recordFailedLogin: jest.fn(),
   };
+  const query = {
+    select: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockReturnThis(),
+    exec: jest.fn(),
+  };
+  const model = {
+    findById: jest.fn((id: string) => {
+      query.exec.mockResolvedValue(id === actorId ? actor : target);
+      return query;
+    }),
+  };
+  const connection = { model: jest.fn().mockReturnValue(model) };
+  const session = {
+    inTransaction: jest.fn().mockReturnValue(true),
+  } as unknown as ClientSession;
   const service = new RegisteredUserStatusService(
     users as unknown as UsersService,
+    connection as unknown as Connection,
   );
-  return { service, users, actor, target };
+  return { service, users, actor, target, connection, query, model, session };
 }
 
-describe('ACC-16 registered-user status planning (offline, writes blocked)', () => {
+describe('ACC-16 registered-user policy and owner delegation (offline)', () => {
   it.each([
     [AuditAction.SUSPEND, UserStatus.ACTIVE, UserStatus.SUSPENDED],
     [AuditAction.REACTIVATE, UserStatus.SUSPENDED, UserStatus.ACTIVE],
@@ -87,14 +119,14 @@ describe('ACC-16 registered-user status planning (offline, writes blocked)', () 
   );
 
   it.each(['suspendUser', 'reactivateUser'] as const)(
-    '%s fails closed before persistence/audit success',
+    '%s requires a transaction session before persistence',
     async (method) => {
       const initial =
         method === 'suspendUser' ? UserStatus.ACTIVE : UserStatus.SUSPENDED;
       const { service, users, target } = setup(initial);
       await expect(
         service[method](actorId, { targetId }),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(target.status).toBe(initial);
       expect(users.lockAccount).not.toHaveBeenCalled();
       expect(users.resetFailedLoginAttempts).not.toHaveBeenCalled();
@@ -178,7 +210,12 @@ describe('ACC-16 registered-user status planning (offline, writes blocked)', () 
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it.each([UserRole.ADMIN, UserRole.MODERATOR])(
+  it.each([
+    UserRole.ADMIN,
+    UserRole.MODERATOR,
+    UserRole.HOTEL_MODERATOR,
+    UserRole.AIRLINE_MODERATOR,
+  ])(
     'rejects %s targets rather than performing another requirement',
     async (role) => {
       const { service, target } = setup();
@@ -289,8 +326,9 @@ describe('ACC-16 registered-user status planning (offline, writes blocked)', () 
         if (!response || !('properties' in response))
           throw new Error('Missing response schema');
         expect(Object.keys(response.properties ?? {}).sort()).toEqual([
-          'id',
+          'message',
           'status',
+          'userId',
         ]);
         expect(response.properties?.status).toEqual(
           expect.objectContaining({ enum: ['active', 'suspended'] }),
@@ -301,5 +339,56 @@ describe('ACC-16 registered-user status planning (offline, writes blocked)', () 
     } finally {
       await module.close();
     }
+  });
+
+  it.each(['suspendUser', 'reactivateUser'] as const)(
+    'delegates %s with the caller session after transactional policy reads',
+    async (method) => {
+      const initial =
+        method === 'suspendUser' ? UserStatus.ACTIVE : UserStatus.SUSPENDED;
+      const { service, users, model, query, session } = setup(initial);
+      const result = await service[method](actorId, { targetId }, session);
+      expect(users[method]).toHaveBeenCalledWith(targetId, session);
+      expect(model.findById.mock.calls).toEqual([[actorId], [targetId]]);
+      expect(query.session).toHaveBeenCalledWith(session);
+      expect(query.select).toHaveBeenCalledWith({ role: 1, status: 1 });
+      expect(users.findById).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        userId: targetId,
+        status:
+          method === 'suspendUser' ? UserStatus.SUSPENDED : UserStatus.ACTIVE,
+      });
+    },
+  );
+
+  it('rejects execution outside an active transaction', async () => {
+    const { service, session, users } = setup();
+    jest.mocked(session.inTransaction).mockReturnValue(false);
+    await expect(
+      service.suspendUser(actorId, { targetId }, session),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.suspendUser).not.toHaveBeenCalled();
+  });
+
+  it('does not execute an old read-only plan after target state changes', async () => {
+    const { service, target, users, session } = setup();
+    await service.prepareUserStatusChange(
+      actorId,
+      { targetId },
+      AuditAction.SUSPEND,
+    );
+    target.status = UserStatus.SUSPENDED;
+    await expect(
+      service.suspendUser(actorId, { targetId }, session),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(users.suspendUser).not.toHaveBeenCalled();
+  });
+
+  it('propagates owner write failures to the transaction caller', async () => {
+    const { service, users, session } = setup();
+    users.suspendUser.mockRejectedValueOnce(new Error('owner write failed'));
+    await expect(
+      service.suspendUser(actorId, { targetId }, session),
+    ).rejects.toThrow('owner write failed');
   });
 });

@@ -1,5 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  Equals,
+  IsIP,
   IsEnum,
   IsInt,
   IsISO8601,
@@ -7,6 +9,7 @@ import {
   IsOptional,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -35,6 +38,15 @@ export enum AuditTargetType {
   REPORT = 'report',
 }
 
+export class AuditMetadataDto {
+  @ApiPropertyOptional({
+    description: 'Validated provider ID only; no arbitrary metadata',
+  })
+  @IsOptional()
+  @IsMongoId()
+  assignedProviderId?: string;
+}
+
 export class RecordAuditLogDto {
   @ApiProperty({
     description:
@@ -56,6 +68,19 @@ export class RecordAuditLogDto {
   })
   @IsMongoId()
   targetId: string;
+
+  @ApiPropertyOptional({ type: AuditMetadataDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AuditMetadataDto)
+  details?: AuditMetadataDto;
+
+  @ApiPropertyOptional({
+    description: 'Validated source IP supplied by the backend',
+  })
+  @IsOptional()
+  @IsIP()
+  ipAddress?: string;
 }
 
 export class ListAuditLogsDto {
@@ -95,37 +120,108 @@ export class ListAuditLogsDto {
   @IsISO8601({ strict: true })
   to?: string;
 
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({
+    default: 1,
+    minimum: 1,
+    maximum: Math.floor(Number.MAX_SAFE_INTEGER / 10),
+  })
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+  )
   @IsInt()
   @Min(1)
   @Max(Math.floor(Number.MAX_SAFE_INTEGER / 10))
   page: number = 1;
+
+  @ApiPropertyOptional({
+    enum: [10],
+    default: 10,
+    description: 'Fixed page size (GEN-05)',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (value === '10' ? 10 : value))
+  @Equals(10)
+  limit?: number;
 }
 
-// Swagger models for the future guarded GET /api/admin/audit-logs endpoint.
-export class AuditLogResponseDto extends RecordAuditLogDto {
-  @ApiProperty()
-  id: string;
-
-  @ApiProperty({ type: String, format: 'date-time' })
-  createdAt: Date;
+// Canonical read projection: null indicates malformed/unsupported historical
+// fields, never a fabricated identity or an arbitrary stored credential string.
+export class AuditLogResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: String, nullable: true }) actorId: string | null;
+  @ApiProperty({ enum: AuditAction, nullable: true })
+  action: AuditAction | null;
+  @ApiProperty({ enum: AuditTargetType, nullable: true })
+  targetType: AuditTargetType | null;
+  @ApiProperty({ type: String, nullable: true }) targetId: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Server timestamp; null only for malformed historical values',
+  })
+  createdAt: Date | null;
+  @ApiPropertyOptional({
+    enum: [
+      'USER_SUSPENDED',
+      'USER_REACTIVATED',
+      'USER_PASSWORD_RESET',
+      'MODERATOR_CREATED',
+    ],
+  })
+  legacyAction?: string;
+  @ApiPropertyOptional({ type: AuditMetadataDto }) details?: AuditMetadataDto;
+  @ApiPropertyOptional() ipAddress?: string;
 }
 
 export class AuditLogPageDto {
-  @ApiProperty({ type: [AuditLogResponseDto] })
-  items: AuditLogResponseDto[];
+  @ApiProperty({ type: [AuditLogResponseDto] }) items: AuditLogResponseDto[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty({ enum: [10] }) pageSize: number;
+  @ApiProperty() totalPages: number;
+}
 
-  @ApiProperty()
-  total: number;
+export class AdministrativeAuditLogItemDto {
+  @ApiProperty() _id: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Known legacy action name when present; otherwise canonicalAction',
+  })
+  action: string | null;
+  @ApiProperty({ enum: AuditAction, nullable: true })
+  canonicalAction: AuditAction | null;
+  @ApiProperty({ type: String, nullable: true }) performedBy: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) targetUserId?:
+    string | null;
+  @ApiProperty({ type: String, nullable: true }) actorId: string | null;
+  @ApiProperty({ enum: AuditTargetType, nullable: true })
+  targetType: AuditTargetType | null;
+  @ApiProperty({ type: String, nullable: true }) targetId: string | null;
+  @ApiPropertyOptional({ type: AuditMetadataDto }) details?: AuditMetadataDto;
+  @ApiPropertyOptional() ipAddress?: string;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Server timestamp; null only for malformed historical values',
+  })
+  createdAt: Date | null;
+}
 
-  @ApiProperty()
-  page: number;
+export class AuditLogPaginationDto {
+  @ApiProperty() page: number;
+  @ApiProperty({ enum: [10] }) limit: number;
+  @ApiProperty() total: number;
+  @ApiProperty() totalPages: number;
+}
 
-  @ApiProperty({ enum: [10] })
-  pageSize: number;
-
-  @ApiProperty()
-  totalPages: number;
+export class AdministrativeAuditLogPageDto {
+  @ApiProperty({ type: [AdministrativeAuditLogItemDto] })
+  data: AdministrativeAuditLogItemDto[];
+  @ApiProperty({ type: AuditLogPaginationDto })
+  pagination: AuditLogPaginationDto;
 }
