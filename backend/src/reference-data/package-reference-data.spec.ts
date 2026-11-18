@@ -1,3 +1,4 @@
+const __dirname = resolve(process.cwd(), 'src/reference-data');
 import {
   mkdtempSync,
   mkdirSync,

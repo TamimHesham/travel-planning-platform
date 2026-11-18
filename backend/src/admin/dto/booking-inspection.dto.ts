@@ -31,13 +31,26 @@ export class ListAdministrativeBookingsDto {
 
   @ApiPropertyOptional({ enum: InspectionBookingStatus })
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? ((
+          {
+            PendingPayment: 'pending_payment',
+            Confirmed: 'confirmed',
+            Completed: 'completed',
+            Expired: 'expired',
+            Cancelled: 'cancelled',
+          } as Record<string, string>
+        )[value] ?? value)
+      : value,
+  )
   @IsEnum(InspectionBookingStatus)
   status?: InspectionBookingStatus;
 
   @ApiPropertyOptional({
     format: 'date',
     description:
-      'Inclusive travel-start date YYYY-MM-DD. Flight: UTC departure date; hotel: check-in calendar date. Confirm convention with Member 4.',
+      'Inclusive travel-start date YYYY-MM-DD. Flight: UTC departure date; hotel: check-in calendar date. Dates are interpreted in UTC.',
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -126,6 +139,12 @@ export class AdministrativeBookingDto {
     description: 'Distinct airlines across all flight segments, or one hotel',
   })
   providers: InspectionPartyDto[];
+  @ApiProperty({
+    type: InspectionPartyDto,
+    description:
+      'Compatibility alias for the first provider; use providers and segments for multi-airline travel',
+  })
+  provider: InspectionPartyDto;
   @ApiPropertyOptional({
     type: [InspectionFlightSegmentDto],
     description: 'Ordered flight segments only; omitted for hotel bookings',

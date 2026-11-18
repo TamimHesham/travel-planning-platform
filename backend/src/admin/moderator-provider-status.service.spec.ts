@@ -5,7 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Connection } from 'mongoose';
+import type { Connection } from 'mongoose';
 import type { ClientSession } from 'mongoose';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Test } from '@nestjs/testing';

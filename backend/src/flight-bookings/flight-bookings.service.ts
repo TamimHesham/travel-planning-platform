@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { randomBytes } from 'node:crypto';
-import { ClientSession, Connection, Model, Types } from 'mongoose';
+import type { ClientSession, Connection } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import {
   FlightBooking,
@@ -149,6 +150,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     }
     const airline = await this.connection.collection(AIRLINE_COLLECTION).findOne({ _id: new Types.ObjectId(String(airlineId)) }, { session });
     if (!airline) throw new NotFoundException('The airline for this flight was not found');
+    await this.connection.collection(AIRLINE_COLLECTION).updateOne({ _id: airline._id }, { $inc: { bookingFence: 1 } }, { session });
     const source = record(airline);
     if (source.isActive === false || source.active === false || ['inactive', 'deactivated'].includes(String(source.status ?? '').toLowerCase())) {
       throw new ConflictException('This airline is not accepting bookings');
@@ -162,6 +164,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       { _id: validObjectId(String(airlineId)) }, { session },
     );
     if (!airline) throw new NotFoundException('The airline for this flight was not found');
+    await this.connection.collection(AIRLINE_COLLECTION).updateOne({ _id: airline._id }, { $inc: { bookingFence: 1 } }, { session });
     const source = record(airline);
     if (source.isActive === false || source.active === false || ['inactive', 'deactivated'].includes(String(source.status ?? '').toLowerCase())) {
       throw new ConflictException('This airline is not accepting bookings');
@@ -227,6 +230,14 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private async fenceAccount(userId: Types.ObjectId | string, session: ClientSession, requireActive = false) {
+    const result = await this.connection.collection('users').updateOne(
+      { _id: new Types.ObjectId(String(userId)), status: requireActive ? 'active' : { $ne: 'deleted' } },
+      { $inc: { bookingFence: 1 } }, { session },
+    );
+    if (result.matchedCount !== 1) throw new ConflictException('The booking account is unavailable or deactivated');
+  }
+
   async create(userId: string, dto: CreateFlightBookingDto) {
     return this.createHold(userId, dto);
   }
@@ -240,6 +251,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     let result: RecordValue | undefined;
     try {
       await session.withTransaction(async () => {
+        await this.fenceAccount(userId, session, true);
         const segments: FlightSegmentContext[] = [];
         for (const segment of dto.segments) segments.push(await this.makeSegment(segment.flightId, segment.cabinCategory, session));
         if (segments.length === 2 && segments[1].snapshot.departureAtUtc <= segments[0].snapshot.arrivalAtUtc) {
@@ -349,6 +361,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         if (booking.status !== FlightBookingStatus.PENDING_PAYMENT || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
           throw new ConflictException('Payment cannot confirm an expired or non-pending booking');
         }
+        await this.fenceAccount(booking.userId, session);
         if (!booking.policiesAcceptedAt) throw new ConflictException('Provider policies must be accepted before payment');
         for (const segment of booking.segments) {
           const flight = await this.flightById(segment.flightId.toString(), session);

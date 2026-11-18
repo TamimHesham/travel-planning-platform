@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
+import type { Connection } from 'mongoose';
 import type { ClientSession } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
 import { isMongoId, validateSync } from 'class-validator';

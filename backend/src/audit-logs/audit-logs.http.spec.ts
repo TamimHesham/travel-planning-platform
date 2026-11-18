@@ -1,3 +1,4 @@
+import { isolateAdminPersistence } from '../../test/admin-offline-persistence';
 import { BlogModule } from '../blog/blog.module';
 import { ReportsService } from '../blog/reports.service';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -135,6 +136,15 @@ class UserModel {
   }
 }
 const connection = {
+  collection: (name: string) => ({
+    findOne: async (filter: Row, options: Row) => {
+      expect(['airlines', 'hotels']).toContain(name);
+      expect(options.session).toBe(session);
+      return same(filter._id, providerId)
+        ? { _id: new Types.ObjectId(providerId) }
+        : null;
+    },
+  }),
   model: (name: string) => {
     expect(name).toBe(User.name);
     return UserModel;
@@ -224,17 +234,33 @@ const auditModel = {
 class OfflineUsersModule {}
 
 // GEN-10 report reads remain offline in unrelated regression suites.
-@Module({providers:[{provide:ReportsService,useValue:{}}],exports:[ReportsService]})
+@Module({
+  providers: [{ provide: ReportsService, useValue: {} }],
+  exports: [ReportsService],
+})
 class OfflineBlogModule {}
 
-
 // ACC-15 notification calls are isolated from owner infrastructure in regressions.
-@Module({ providers: [{ provide: NotificationsService, useValue: { create: async () => ({}) } }], exports: [NotificationsService] })
+@Module({
+  providers: [
+    { provide: NotificationsService, useValue: { create: async () => ({}) } },
+  ],
+  exports: [NotificationsService],
+})
 class OfflineNotificationsModule {}
 
-
 // ACC-13 adds an owner module import; regressions keep its lookup offline.
-@Module({ providers: [{ provide: AirlinesService, useValue: { findOne: async (id: string) => ({ _id: new Types.ObjectId(id) }) } }], exports: [AirlinesService] })
+@Module({
+  providers: [
+    {
+      provide: AirlinesService,
+      useValue: {
+        findOne: async (id: string) => ({ _id: new Types.ObjectId(id) }),
+      },
+    },
+  ],
+  exports: [AirlinesService],
+})
 class OfflineAirlinesModule {}
 
 @Module({
@@ -277,10 +303,15 @@ describe('GEN-07 production admin HTTP flow (offline infrastructure)', () => {
   let app: INestApplication;
   let jwt: JwtService;
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AdminModule] })
-      .overrideModule(AirlinesModule).useModule(OfflineAirlinesModule)
-      .overrideModule(NotificationsModule).useModule(OfflineNotificationsModule)
-      .overrideModule(BlogModule).useModule(OfflineBlogModule)
+    const module = await isolateAdminPersistence(
+      Test.createTestingModule({ imports: [AdminModule] }),
+    )
+      .overrideModule(AirlinesModule)
+      .useModule(OfflineAirlinesModule)
+      .overrideModule(NotificationsModule)
+      .useModule(OfflineNotificationsModule)
+      .overrideModule(BlogModule)
+      .useModule(OfflineBlogModule)
       .overrideModule(UsersModule)
       .useModule(OfflineUsersModule)
       .overrideModule(AuthModule)

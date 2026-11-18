@@ -4,6 +4,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -12,7 +14,10 @@ import Stripe from 'stripe';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/schemas/notification.schema';
 import { BOOKING_GATEWAYS } from '../payments/booking-gateways.provider';
-import { BookingGateway } from '../payments/interfaces/booking-gateway.interface';
+import {
+  BookingForPayment,
+  BookingGateway,
+} from '../payments/interfaces/booking-gateway.interface';
 import {
   BookingType,
   Payment,
@@ -26,11 +31,14 @@ import {
   RefundReason,
   RefundStatus,
 } from './schemas/refund.schema';
-import { calculateRefund, daysUntil } from './utils/refund-calculator';
+
+const SWEEP_INTERVAL_MS = 20_000;
 
 @Injectable()
-export class RefundsService {
+export class RefundsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RefundsService.name);
+  private timer?: NodeJS.Timeout;
+  private readonly inFlight = new Set<string>();
 
   constructor(
     @InjectModel(Refund.name)
@@ -43,50 +51,94 @@ export class RefundsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** Shown to the user before they confirm a cancellation (FLT-26, HTL-21). */
-  async previewRefund(type: BookingType, bookingId: string, userId: string) {
-    const booking = await this.gateways[type].getBookingForPayment(bookingId);
-    if (!booking || booking.userId !== userId) {
-      throw new NotFoundException('Booking not found');
-    }
-    const payment = await this.findSucceededPayment(type, bookingId);
-    const { percentage, amount } = calculateRefund(
-      booking.cancellationTiers,
-      daysUntil(booking.refundReferenceDate),
-      payment.amount,
-    );
-    return { percentage, amount, currency: payment.currency };
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      void this.sweep();
+    }, SWEEP_INTERVAL_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
   }
 
   /**
-   * Called by Member 4 AFTER the booking is set to Cancelled.
-   * User cancellations use the provider's tiers; provider cancellations
-   * pay 100%. Idempotent: a booking is refunded at most once.
+   * Cancelled bookings (user or provider) carry the refund amount worked out
+   * by the booking module. This turns each one into a Stripe refund.
    */
-  async issueRefund(
+  async sweep() {
+    try {
+      for (const type of Object.values(BookingType)) {
+        const bookings = await this.gateways[type].findCancelledAwaitingRefund();
+        for (const booking of bookings) {
+          await this.processBooking(type, booking).catch((err: Error) =>
+            this.logger.warn(`Refund for ${booking.id} failed: ${err.message}`),
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`Refund sweep failed: ${(err as Error).message}`);
+    }
+  }
+
+  /** Returns the booking's refund, creating it first if it is due. */
+  async processBooking(
     type: BookingType,
-    bookingId: string,
-    reason: RefundReason,
+    booking: BookingForPayment,
   ): Promise<RefundDocument | null> {
+    const bookingObjectId = new Types.ObjectId(booking.id);
+
     const existing = await this.refundModel.findOne({
       bookingType: type,
-      bookingId: new Types.ObjectId(bookingId),
+      bookingId: bookingObjectId,
     });
-    if (existing) return existing;
-
-    const payment = await this.findSucceededPayment(type, bookingId);
-
-    let percentage = 100;
-    if (reason === RefundReason.USER_CANCELLATION) {
-      const booking = await this.gateways[type].getBookingForPayment(bookingId);
-      percentage = calculateRefund(
-        booking.cancellationTiers,
-        daysUntil(booking.refundReferenceDate),
-        payment.amount,
-      ).percentage;
+    if (existing) {
+      await this.reconcile(existing, booking);
+      return existing;
     }
 
-    return this.createStripeRefund(payment, percentage, reason, true);
+    if (
+      booking.status !== 'cancelled' ||
+      booking.refundStatus !== RefundStatus.PENDING ||
+      booking.refundAmount <= 0
+    ) {
+      return null;
+    }
+
+    const key = `${type}:${booking.id}`;
+    if (this.inFlight.has(key)) return null;
+    this.inFlight.add(key);
+    try {
+      const payment = await this.paymentModel.findOne({
+        bookingType: type,
+        bookingId: bookingObjectId,
+        status: PaymentStatus.SUCCEEDED,
+      });
+      if (!payment) {
+        this.logger.warn(`Booking ${booking.id} has no successful payment`);
+        return null;
+      }
+
+      const amount = Math.min(booking.refundAmount, payment.amount);
+      const percentage =
+        payment.amount > 0
+          ? Math.round((amount / payment.amount) * 10000) / 100
+          : 0;
+      const reason =
+        booking.cancellationReason === 'user_cancelled'
+          ? RefundReason.USER_CANCELLATION
+          : RefundReason.PROVIDER_CANCELLATION;
+
+      return await this.createStripeRefund(
+        payment,
+        amount,
+        percentage,
+        reason,
+        true,
+      );
+    } finally {
+      this.inFlight.delete(key);
+    }
   }
 
   /** Payment arrived after the hold expired or the booking was cancelled. */
@@ -101,6 +153,7 @@ export class RefundsService {
 
     return this.createStripeRefund(
       payment,
+      payment.amount,
       100,
       RefundReason.PROVIDER_CANCELLATION,
       false,
@@ -122,28 +175,33 @@ export class RefundsService {
     return refund;
   }
 
-  // ---------- internals ----------
-
-  private async findSucceededPayment(type: BookingType, bookingId: string) {
-    const payment = await this.paymentModel.findOne({
-      bookingType: type,
-      bookingId: new Types.ObjectId(bookingId),
-      status: PaymentStatus.SUCCEEDED,
-    });
-    if (!payment) {
-      throw new NotFoundException('No successful payment found for this booking');
+  /** Refund status for a booking; creates it right away if it is due. */
+  async getRefundForBooking(
+    userId: string,
+    type: BookingType,
+    bookingId: string,
+  ) {
+    const booking = await this.gateways[type].getBookingForPayment(bookingId);
+    if (!booking || booking.userId !== userId) {
+      throw new NotFoundException('Booking not found');
     }
-    return payment;
+    const refund = await this.processBooking(type, booking);
+    if (!refund) {
+      throw new NotFoundException('No refund exists for this booking');
+    }
+    return refund;
   }
+
+  // ---------- internals ----------
 
   private async createStripeRefund(
     payment: PaymentDocument,
+    amount: number,
     percentage: number,
     reason: RefundReason,
     informBooking: boolean,
   ): Promise<RefundDocument | null> {
-    const amount = Math.round(payment.amount * percentage) / 100;
-    // PAY-03: only cancellations with a positive refund create a refund
+    // PAY-03: only a positive refund amount creates a refund
     if (amount <= 0) return null;
 
     if (!this.stripe) {
@@ -180,28 +238,31 @@ export class RefundsService {
     await refund.save();
 
     if (informBooking) {
-      await this.gateways[payment.bookingType].markRefunded(
+      await this.gateways[payment.bookingType].markRefundStatus(
         payment.bookingId.toString(),
-        {
-          refundId: refund.id,
-          amount: refund.amount,
-          status: refund.status,
-        },
+        refund.status,
       );
     }
 
-    await this.notifications.create(
-      payment.userId,
-      NotificationType.REFUND_UPDATE,
-      'Refund update',
-      `Your refund of ${refund.amount} ${refund.currency} is ${refund.status}.`,
-      { refundId: refund.id, bookingId: payment.bookingId },
-    );
-
+    await this.notifyRefund(refund);
     return refund;
   }
 
-  /** Pending refunds are checked against Stripe when the user views them. */
+  /** Keeps the booking and the refund record in step with each other. */
+  private async reconcile(refund: RefundDocument, booking: BookingForPayment) {
+    if (refund.status === RefundStatus.PENDING) {
+      await this.syncPendingRefund(refund);
+      return;
+    }
+    if (booking.refundStatus === RefundStatus.PENDING) {
+      await this.gateways[refund.bookingType].markRefundStatus(
+        booking.id,
+        refund.status,
+      );
+    }
+  }
+
+  /** Pending refunds are checked against Stripe. */
   private async syncPendingRefund(refund: RefundDocument) {
     if (
       refund.status !== RefundStatus.PENDING ||
@@ -218,24 +279,28 @@ export class RefundsService {
       if (status !== refund.status) {
         refund.status = status;
         await refund.save();
-        await this.gateways[refund.bookingType].markRefunded(
+        await this.gateways[refund.bookingType].markRefundStatus(
           refund.bookingId.toString(),
-          { refundId: refund.id, amount: refund.amount, status },
+          status,
         );
-        await this.notifications.create(
-          refund.userId,
-          NotificationType.REFUND_UPDATE,
-          'Refund update',
-          `Your refund of ${refund.amount} ${refund.currency} is ${status}.`,
-          { refundId: refund.id, bookingId: refund.bookingId },
-        );
+        await this.notifyRefund(refund);
       }
     } catch (err) {
       this.logger.warn(`Could not sync refund: ${(err as Error).message}`);
     }
   }
 
-  private mapStatus(status: string | null): RefundStatus {
+  private async notifyRefund(refund: RefundDocument) {
+    await this.notifications.create(
+      refund.userId,
+      NotificationType.REFUND_UPDATE,
+      'Refund update',
+      `Your refund of ${refund.amount} ${refund.currency} is ${refund.status}.`,
+      { refundId: refund.id, bookingId: refund.bookingId },
+    );
+  }
+
+  private mapStatus(status: string | null | undefined): RefundStatus {
     if (status === 'succeeded') return RefundStatus.REFUNDED;
     if (status === 'failed' || status === 'canceled') {
       return RefundStatus.FAILED;

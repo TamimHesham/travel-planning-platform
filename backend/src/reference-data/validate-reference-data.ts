@@ -92,13 +92,13 @@ export function validateReferenceData(
 
 export function loadReferenceData(): ReferenceSeedData {
   const data: unknown = JSON.parse(
-    readFileSync(resolve(__dirname, 'data/reference-seed-data.json'), 'utf8'),
+    readFileSync(resolve(typeof __dirname === 'undefined' ? resolve(process.cwd(), 'src/reference-data') : __dirname, 'data/reference-seed-data.json'), 'utf8'),
   );
   validateReferenceData(data);
   return data;
 }
 
-if (require.main === module) {
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   try {
     const data = loadReferenceData();
     console.log('GEN-12 reference data validation successful.');

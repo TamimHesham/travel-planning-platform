@@ -30,8 +30,9 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['EGP', 'USD', 'EUR', 'GBP'], {
-    message: 'Preferred currency must be EGP, USD, EUR, or GBP',
+  @Matches(/^[A-Z]{3}$/, {
+    message:
+      'Preferred currency must be a supported three-letter currency code',
   })
   preferredCurrency?: string;
 }

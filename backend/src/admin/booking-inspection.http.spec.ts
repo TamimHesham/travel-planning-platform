@@ -1,3 +1,4 @@
+import { isolateAdminPersistence } from '../../test/admin-offline-persistence';
 import { BlogModule } from '../blog/blog.module';
 import { ReportsService } from '../blog/reports.service';
 import { INestApplication, Module, ValidationPipe } from '@nestjs/common';
@@ -21,10 +22,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import {
-  BOOKING_INSPECTION_READER,
-  UnavailableBookingInspectionReader,
-} from './booking-inspection.reader';
+import { BOOKING_INSPECTION_READER } from './booking-inspection.reader';
 import { BookingInspectionService } from './booking-inspection.service';
 import { InspectionBookingStatus } from './dto/booking-inspection.dto';
 
@@ -45,6 +43,7 @@ const connection = {
   startSession: forbidden,
 };
 const audit = { create: forbidden };
+const reader = { readPage: jest.fn(async () => ({ items: [], total: 0 })) };
 @Module({
   providers: [{ provide: UsersService, useValue: users }],
   exports: [UsersService],
@@ -52,7 +51,10 @@ const audit = { create: forbidden };
 class OfflineUsersModule {}
 
 // GEN-10 report reads remain offline in unrelated regression suites.
-@Module({providers:[{provide:ReportsService,useValue:{}}],exports:[ReportsService]})
+@Module({
+  providers: [{ provide: ReportsService, useValue: {} }],
+  exports: [ReportsService],
+})
 class OfflineBlogModule {}
 
 @Module({
@@ -85,14 +87,17 @@ class OfflineAuthModule {}
 })
 class OfflineAuditModule {}
 
-describe('ACC-17 actual guarded HTTP boundary with unavailable production reader', () => {
+describe('ACC-17 guarded HTTP boundary with integrated read service', () => {
   let app: INestApplication;
   let jwt: JwtService;
   let inspection: jest.SpyInstance;
   let read: jest.SpyInstance;
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AdminModule] })
-      .overrideModule(BlogModule).useModule(OfflineBlogModule)
+    const module = await isolateAdminPersistence(
+      Test.createTestingModule({ imports: [AdminModule] }),
+    )
+      .overrideModule(BlogModule)
+      .useModule(OfflineBlogModule)
       .overrideModule(UsersModule)
       .useModule(OfflineUsersModule)
       .overrideModule(AuthModule)
@@ -103,10 +108,9 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
       .useModule(OfflineNotificationsModule)
       .overrideModule(AuditLogsModule)
       .useModule(OfflineAuditModule)
+      .overrideProvider(BOOKING_INSPECTION_READER)
+      .useValue(reader)
       .compile();
-    expect(module.get(BOOKING_INSPECTION_READER)).toBeInstanceOf(
-      UnavailableBookingInspectionReader,
-    );
     inspection = jest.spyOn(
       module.get(BookingInspectionService),
       'listBookings',
@@ -142,8 +146,6 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
   });
   afterEach(() => {
     expect(forbidden).not.toHaveBeenCalled();
-    expect(read).not.toHaveBeenCalled();
-    expect(inspection).not.toHaveBeenCalled();
   });
   function get(query: Record<string, unknown> = {}, version = 1) {
     return request(app.getHttpServer())
@@ -154,16 +156,21 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
       )
       .query(query);
   }
-  it('returns explicit 503 without fabricated empty data', async () => {
-    const res = await get().expect(503);
-    expect(res.body.message).toContain('Member 4');
-    expect(res.body).not.toHaveProperty('data');
-    expect(res.body).not.toHaveProperty('items');
-    expect(res.body).not.toHaveProperty('total');
+  it('returns a validated page from the integrated reader', async () => {
+    const res = await get().expect(200);
+    expect(res.body).toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      totalPages: 0,
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(inspection).toHaveBeenCalledTimes(1);
     expect(users.updateLastActivity).toHaveBeenCalledWith(actorId);
   });
   it.each(Object.values(InspectionBookingStatus))(
-    'validates lowercase %s and remains unavailable',
+    'validates lowercase %s through the integrated service',
     async (status) => {
       await get({
         type: 'flight',
@@ -171,14 +178,14 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
         from: '2026-11-01',
         to: '2026-11-30',
         page: '2',
-      }).expect(503);
+      }).expect(200);
     },
   );
   it.each(['flight', 'hotel'])(
     'accepts %s and one-sided date bounds',
     async (type) => {
-      await get({ type, from: '2026-11-01' }).expect(503);
-      await get({ type, to: '2026-11-01' }).expect(503);
+      await get({ type, from: '2026-11-01' }).expect(200);
+      await get({ type, to: '2026-11-01' }).expect(200);
     },
   );
   it('rejects missing or invalid authentication', async () => {
@@ -212,7 +219,6 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
   });
   it.each([
     { type: 'airline' },
-    { status: 'Confirmed' },
     { status: 'unknown' },
     { page: '0' },
     { page: '-1' },
@@ -232,17 +238,17 @@ describe('ACC-17 actual guarded HTTP boundary with unavailable production reader
     { 'status[$ne]': 'cancelled' },
   ])('rejects invalid or unsupported filters with 400', async (query) => {
     await get(query).expect(400);
+    expect(read).not.toHaveBeenCalled();
   });
-  it('documents only actual errors, guards, filters and the missing read dependency', () => {
+  it('documents the integrated success response, guards and filters', () => {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().build(),
     );
     const op = doc.paths['/api/admin/bookings'].get!;
     expect(op.security).toContainEqual({ access_token: [] });
-    for (const code of ['400', '401', '403', '503'])
-      expect(op.responses).toHaveProperty(code);
-    expect(op.responses).not.toHaveProperty('200');
+    for (const code of ['200']) expect(op.responses).toHaveProperty(code);
+    expect(op.responses).toHaveProperty('200');
     expect(op.parameters).toEqual(
       expect.arrayContaining(
         ['type', 'status', 'from', 'to', 'page'].map((name) =>

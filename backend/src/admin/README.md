@@ -1,3 +1,35 @@
+# PR #10 integration status
+
+The current merged routes retain Task 1's `/admin/accounts` aliases, chosen-password
+POST reset, provider lifecycle and real Mongo booking inspection. Task 8 adds
+owner-delegated account listing, transaction-local account eligibility checks,
+password-safe reset responses, canonical/legacy audit filters and report listing.
+Hotel and airline moderator creation both use UsersService provider validation.
+Account status, in-app notification and audit writes share one transaction;
+notification failure rolls the account change back. There is no separate receipt.
+Booking inspection accepts persisted lowercase statuses and the original
+`Confirmed`/`Cancelled`-style query spellings, returning lowercase statuses.
+Responses include all airlines and ordered flight segments; `provider` remains a
+first-provider compatibility alias. Pagination remains one global page of 10.
+The Mongo reader uses model-only imports and does not run booking lifecycle jobs.
+
+**Remaining Task 8 limitation:** report listing is connected, but report decisions
+and direct content moderation remain explicitly unavailable (503). Their presence
+in Swagger does not establish completion of GEN-10. This patch resolves integration
+and preserves the tested Task 1 behavior; it does not claim all Task 8 work is done.
+
+The sections below preserve the earlier planning history. Statements about blocked
+bookings, hotel creation, provider status, or after-commit notifications are superseded
+by this section and the implementation.
+
+# Current Task 1 integration
+
+The Task 1 integration patch activates concrete account, provider, notification,
+audit and booking-inspection routes. See `docs/task1/TASK1-INTEGRATION.md` at the
+repository root for the current implementation and outstanding live checks.
+The planning-only descriptions below document the earlier independent Task 8
+snapshot. Their blocked status must not be used to describe the active routes.
+
 # ACC-14 Administrative account listing
 
 Authoritative source: `Final_ SP1_Reviewed_Requirements.xlsx`, Mandatory ACC-14:

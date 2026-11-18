@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { promises as fs } from 'fs';
-import { Connection, Model, Types } from 'mongoose';
+import type { Connection } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { basename, join } from 'path';
 import { CreatePostDto } from './dto/create-post.dto';
 import { PaginationDto, PostSort, QueryPostsDto } from './dto/query-posts.dto';
@@ -189,7 +190,7 @@ export class BlogService {
   async getAuthor(authorId: string, query: PaginationDto) {
     const userModel = this.connection.model('User');
     const user: any = await userModel.findById(authorId).lean();
-    if (!user) throw new NotFoundException('Author not found');
+    if (!user || user.status === 'deleted') throw new NotFoundException('Author not found');
     const author = {
       _id: user._id,
       name: user.name,

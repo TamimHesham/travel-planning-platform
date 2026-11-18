@@ -84,6 +84,7 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
           reference: 'REF-1',
           user: { id: 'user-1', name: 'Account display name' },
           providers: [{ id: 'provider-1', name: 'Provider display name' }],
+          provider: { id: 'provider-1', name: 'Provider display name' },
           segments: [
             {
               flightId: 'flight-1',
@@ -198,6 +199,7 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
       'amount',
       'dates',
       'id',
+      'provider',
       'providers',
       'reference',
       'segments',
@@ -418,7 +420,7 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
     ]);
     expect(item.dates.end).toBe('2026-11-20T14:00:00Z');
     expect(JSON.stringify(item)).not.toContain('private-');
-    expect(item).not.toHaveProperty('provider');
+    expect(item.provider).toEqual(item.providers[0]);
   });
 
   it('deduplicates nothing silently: a shared-airline return uses one provider and two segments', async () => {
@@ -566,6 +568,7 @@ describe('ACC-17 administrative booking inspection (mock read adapter)', () => {
           'amount',
           'dates',
           'id',
+          'provider',
           'providers',
           'reference',
           'segments',

@@ -571,6 +571,80 @@ Verification:
 
 =====================================================
 END OF INITIAL DOCUMENTATION
+============================
+
+============================================================
+ADDITIONAL ENTRIES — MEMBER 7: BLOG, COMMUNITY AND MEDIA
+============================================================
+
+Student: Youssef Samir
+Role: Member 7 — Blog, Community and Media
+AI Tool: Claude (Anthropic)
+Documentation Period: November 13, 2026
+
+============================================================
+ENTRY 09 — BLOG MODULE IMPLEMENTATION
+============================================================
+
+Date: November 13, 2026
+
+AI Tool: Claude
+
+Related Requirements: BLG-01 to BLG-10, BLG-12, GEN-08, GEN-09
+
+Prompt Summary:
+
+"I am Member 7 (Blog, Community and Media) in the Travel Planning Platform project. Using the project description and the Milestone 1 task distribution, guide me step by step and then write the complete blog module for the NestJS backend."
+
+AI Contribution:
+
+* Explained the Member 7 scope and mapped it to the requirement IDs.
+* Generated the Post, Comment, Like, Tag and Report schemas, including a unique index to prevent duplicate likes and a unique index to prevent duplicate reports.
+* Generated DTOs with validation, services, and the controller with Swagger decorators.
+* Generated image upload handling with file type and size validation.
+* Generated ReportsService methods (create, list, resolve) for Member 8 to use in admin moderation.
+
+Implementation:
+
+The generated code was placed in backend/src/blog and reviewed before use.
+
+A TypeScript error about the Express Response type was fixed by using "import type".
+
+Protected routes use JwtAuthGuard from the auth module; post details use an optional-auth wrapper (OptionalJwtAuthGuard in blog/auth-bridge.ts) so authors can open their own drafts.
+
+The code was committed on feature/BLG-01-blog-posts and submitted as a pull request to develop.
+
+Verification:
+
+npm run build completes with no errors.
+
+Tested through Swagger on November 17, 2026: register, login, create post, comment, like with duplicate-like rejection, and image upload with file serving.
+
+============================================================
+ENTRY 10 — LOCAL SETUP AND GIT WORKFLOW HELP
+============================================================
+
+Date: November 13, 2026
+
+AI Tool: Claude
+
+Related Area: Development environment and version control
+
+Prompt Summary:
+
+"Guide me one step at a time to clone the team repository, install the backend, configure my local .env file, create my feature branch, commit, push and open a pull request."
+
+AI Contribution:
+
+* Gave step-by-step Terminal commands for cloning, installing packages, and creating the .env file.
+* Explained how to stage only the blog files and how to set the Git name and email.
+* Explained how to push the branch and open the pull request into develop.
+
+Implementation:
+
+The commands were run by the student on a local machine. The repository was cloned, the backend packages were installed, and the local .env file was created and kept out of Git.
+
+============================================================
 =====================
 
 =====================================================
@@ -1861,3 +1935,43 @@ environment access. No credentials/.env/shared MongoDB, seeds, migrations,
 database-connected app startup, commits/pushes/merges/resets/switches occurred.
 Stop after GEN-10.
 ============================================================
+================================================
+Date: 2026-11-16
+Student: Tameem Hesham
+Tool: ChatGPT
+Related Requirements: ACC-06, ACC-07a, ACC-09, ACC-11, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17, ACC-19, GEN-07
+
+Prompt:
+After merging all eight tasks' independent parts, recheck previous chats and sources and wrap up Task 1 completely. Review the uploaded develop ZIP and assess whether the remaining project can be completed in one sitting.
+
+How the output was used:
+Compared the merged NestJS source with the official requirements workbook and project description. Implemented shared authentication for booking/blog routes, transactional account deactivation and provider status changes, related notifications/audit writes, provider assignment validation, real administrative/provider booking inspection, supported-currency validation, and compatible account routes. Added automated regression tests, test-runner compatibility fixes and a local PowerShell smoke check. Offline tests do not establish live Atlas/Stripe workflow completion. Final live verification remains required before claiming Task 1 complete.
+================================================
+
+================================================
+Date: 2026-11-16
+Student: Tameem Hesham
+Tool: ChatGPT
+Related Requirements: Task 1 verification and Git integration
+
+Prompt:
+Complete the remaining Task 1 requirement checks and transfer the tested
+changes from the extracted project into the original Git repository.
+
+How the output was used:
+Prepared targeted disposable-record tests. The student executed the automated
+and live checks and supplied passing results. Corrected an email-case bug in
+a test script, seeded missing reference data, verified file transfer hashes,
+and preserved scripts and verification notes. Full Stripe/inventory workflows
+remain separate from these account-rule checks.
+================================================
+
+2026-11-18 - PR #10 merge integration review
+Request: reconcile Task 8 with the latest merged develop while preserving Task 1.
+Reviewed the supplied conflicted source snapshot and project description. Resolved
+all five conflicts, retained live account/provider routes, reconciled multi-airline
+booking inspection, and updated offline integration fixtures. Confirmed build,
+933 tests in 37 suites, full application wiring with an offline connection, and
+the patch installer against a disposable pending merge. No personal .env or live
+database was used. Report decisions/direct moderation remain unavailable and
+are explicitly documented as remaining Task 8 work.

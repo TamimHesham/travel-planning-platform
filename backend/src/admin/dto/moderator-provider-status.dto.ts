@@ -29,8 +29,8 @@ export class ProviderTargetDto {
   providerId: string;
 }
 
-// Actual shared account-route response for moderator targets. Notifications
-// are attempted after commit; receipt never claims atomic delivery or retry.
+// Legacy standalone notification helper receipt. Integrated account routes instead
+// persist notifications atomically and return the account owner response.
 export class ModeratorNotificationReceiptDto {
   @ApiProperty({
     enum: ['created', 'failed', 'unavailable'],
@@ -50,9 +50,6 @@ export class ModeratorStatusResponseDto {
 
   @ApiProperty({ enum: [UserStatus.ACTIVE, UserStatus.SUSPENDED] })
   status: UserStatus.ACTIVE | UserStatus.SUSPENDED;
-
-  @ApiProperty({ type: ModeratorNotificationReceiptDto })
-  notification: ModeratorNotificationReceiptDto;
 }
 
 // Planning-only model; provider lifecycle persistence remains blocked.

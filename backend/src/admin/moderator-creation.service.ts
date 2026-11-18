@@ -9,7 +9,7 @@ import {
 import { InjectConnection } from '@nestjs/mongoose';
 import { plainToInstance } from 'class-transformer';
 import { isMongoId, validateSync } from 'class-validator';
-import { Connection } from 'mongoose';
+import type { Connection } from 'mongoose';
 import type { ClientSession } from 'mongoose';
 import { UsersService } from '../users/users.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
@@ -72,19 +72,14 @@ export class ModeratorCreationService {
         'An authenticated active administrator is required',
       );
 
-    if (dto.role === UserRole.HOTEL_MODERATOR) {
-      // User.assignedProviderId does not grant Hotel.moderatorId ownership.
-      // No hotel/provider writes or orphan moderator account may be created here.
-      throw new ServiceUnavailableException(
-        'Hotel moderator creation requires the hotel owner transactional assignment interface',
-      );
+    if (dto.role === UserRole.AIRLINE_MODERATOR) {
+      if (!this.airlines)
+        throw new ServiceUnavailableException('Airline lookup is unavailable');
+      const airline = await this.airlines.findOne(dto.assignedProviderId);
+      dto.assignedProviderId = airline._id.toString();
     }
-    if (!this.airlines)
-      throw new ServiceUnavailableException('Airline lookup is unavailable');
-    // Existing exported owner lookup is read-only and confirms the provider type.
-    // It has no session parameter: this is an existence check, not a provider lock.
-    const airline = await this.airlines.findOne(dto.assignedProviderId);
-    dto.assignedProviderId = airline._id.toString();
+    // UsersService verifies either provider collection in the caller transaction.
+    // Both hotel and airline guards authorize the canonical assignedProviderId.
     try {
       // Member 1 owns duplicate checks, hashing, first-login state and persistence.
       return await this.users.createModerator(dto, session);

@@ -1,3 +1,5 @@
+import { AccountLifecycleService } from '../users/account-lifecycle.service';
+import { isolateAdminPersistence } from '../../test/admin-offline-persistence';
 import { BlogModule } from '../blog/blog.module';
 import { ReportsService } from '../blog/reports.service';
 import { Notification } from '../notifications/schemas/notification.schema';
@@ -39,9 +41,10 @@ let committed = false;
 let failNotification = false;
 let notificationRows: Row[] = [];
 const notificationModel = {
-  create: jest.fn(async (row: Row) => {
-    expect(committed).toBe(true);
-    expect(session.endSession).toHaveBeenCalledTimes(1);
+  create: jest.fn(async (row: Row, options: Row) => {
+    expect(options.session).toBe(session);
+    expect(committed).toBe(false);
+    expect(session.endSession).not.toHaveBeenCalled();
     if (failNotification)
       throw new Error('private notification infrastructure detail');
     notificationRows.push(row);
@@ -167,11 +170,19 @@ class UserModel {
   }
 }
 const connection = {
+  collection: (name: string) => {
+    expect(name).toBe('notifications');
+    return {
+      insertOne: (row: Row, options: Row) =>
+        notificationModel.create(row, options),
+    };
+  },
   model: (name: string) => {
     expect(name).toBe(User.name);
     return UserModel;
   },
   startSession: async () => {
+    committed = false;
     trace.startSession();
     session = {
       inTransaction: jest.fn(() => true),
@@ -179,6 +190,7 @@ const connection = {
       withTransaction: jest.fn(async (callback: () => Promise<unknown>) => {
         const beforeUsers = users.map((row) => ({ ...row }));
         const beforeLogs = [...logs];
+        const beforeNotifications = [...notificationRows];
         try {
           const result = await callback();
           committed = true;
@@ -186,6 +198,7 @@ const connection = {
         } catch (error) {
           users = beforeUsers;
           logs = beforeLogs;
+          notificationRows = beforeNotifications;
           throw error;
         }
       }),
@@ -259,9 +272,11 @@ const auditModel = {
 class OfflineUsersModule {}
 
 // GEN-10 report reads remain offline in unrelated regression suites.
-@Module({providers:[{provide:ReportsService,useValue:{}}],exports:[ReportsService]})
+@Module({
+  providers: [{ provide: ReportsService, useValue: {} }],
+  exports: [ReportsService],
+})
 class OfflineBlogModule {}
-
 
 // ACC-15 notification calls are isolated from owner infrastructure in regressions.
 @Module({
@@ -307,12 +322,16 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
   let passwordHash: string;
   beforeAll(async () => {
     passwordHash = await bcrypt.hash('ValidPassword123', 4);
-    const module = await Test.createTestingModule({ imports: [AdminModule] })
+    const module = await isolateAdminPersistence(
+      Test.createTestingModule({ imports: [AdminModule] }),
+      new AccountLifecycleService(connection as never),
+    )
       .overrideModule(AirlinesModule)
       .useModule(OfflineAirlinesModule)
       .overrideModule(NotificationsModule)
       .useModule(OfflineNotificationsModule)
-      .overrideModule(BlogModule).useModule(OfflineBlogModule)
+      .overrideModule(BlogModule)
+      .useModule(OfflineBlogModule)
       .overrideModule(UsersModule)
       .useModule(OfflineUsersModule)
       .overrideModule(AuthModule)
@@ -407,10 +426,7 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
       users[1].role = role;
       for (const operation of ['suspend', 'reactivate'] as const) {
         const response = await mutate(operation).expect(200);
-        expect(response.body.notification).toEqual({
-          status: 'created',
-          transactional: false,
-        });
+        expect(response.body).not.toHaveProperty('notification');
         expect(response.body.userId).toBe(targetId);
         expect(logs.at(-1)).toMatchObject({
           targetType: AuditTargetType.MODERATOR,
@@ -423,11 +439,7 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
       expect(notificationRows[0].type).toBe('ACCOUNT_SUSPENSION');
       expect(notificationRows[1].type).toBe('GENERAL');
       expect(notificationRows[0].userId.toString()).toBe(targetId);
-      expect(notificationRows[0].metadata).toEqual({
-        accountId: targetId,
-        action: 'suspend',
-        status: 'suspended',
-      });
+      expect(notificationRows[0].metadata).toEqual({});
       expect(
         JSON.stringify(logs) + JSON.stringify(notificationRows),
       ).not.toContain(passwordHash);
@@ -486,11 +498,12 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
       expect(logs).toEqual([]);
     },
   );
-  it('keeps traveler responses unchanged and sends no ACC-15 notification', async () => {
+  it('keeps traveler responses unchanged and persists its account notification', async () => {
     users[1].role = UserRole.TRAVELER;
     const response = await mutate('suspend').expect(200);
     expect(response.body).not.toHaveProperty('notification');
-    expect(notificationRows).toEqual([]);
+    expect(notificationRows).toHaveLength(1);
+    expect(notificationRows[0].type).toBe('ACCOUNT_SUSPENSION');
     expect(logs[0].targetType).toBe(AuditTargetType.USER);
   });
   it('validates target IDs and roles without provider writes', async () => {
@@ -527,26 +540,26 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
     },
   );
   it.each(['suspend', 'reactivate'] as const)(
-    'keeps committed %s and audit when notification fails',
+    'rolls back %s and audit when transactional notification fails',
     async (operation) => {
-      if (operation === 'reactivate') users[1].status = UserStatus.SUSPENDED;
+      const originalStatus =
+        operation === 'reactivate' ? UserStatus.SUSPENDED : UserStatus.ACTIVE;
+      users[1].status = originalStatus;
       failNotification = true;
-      const response = await mutate(operation).expect(200);
-      expect(response.body.notification).toEqual({
-        status: 'failed',
-        transactional: false,
-      });
-      expect(users[1].status).toBe(
-        operation === 'suspend' ? 'suspended' : 'active',
-      );
-      expect(logs).toHaveLength(1);
+      const response = await mutate(operation).expect(500);
+      expect(users[1].status).toBe(originalStatus);
+      expect(logs).toEqual([]);
       expect(notificationRows).toEqual([]);
+      expect(committed).toBe(false);
       expect(JSON.stringify(response.body)).not.toContain('private');
-      await mutate(operation).expect(409);
       expect(notificationModel.create).toHaveBeenCalledTimes(1);
+      failNotification = false;
+      await mutate(operation).expect(200);
+      expect(logs).toHaveLength(1);
+      expect(notificationRows).toHaveLength(1);
     },
   );
-  it('documents moderator receipt and exposes no provider mutation route', () => {
+  it('documents account status and preserves the separate provider mutation routes', () => {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().build(),
@@ -559,6 +572,6 @@ describe('ACC-15 guarded HTTP with real owner services and offline persistence',
       Object.keys(doc.paths).filter((path) =>
         /providers.*(deactivate|reactivate)/.test(path),
       ),
-    ).toEqual([]);
+    ).toHaveLength(2);
   });
 });

@@ -26,12 +26,10 @@ const valid = () => ({
 });
 function setup() {
   const users = {
-    createModerator: jest
-      .fn()
-      .mockResolvedValue({
-        message: 'Moderator created successfully',
-        moderator: { id: 'new-id', role: UserRole.AIRLINE_MODERATOR },
-      }),
+    createModerator: jest.fn().mockResolvedValue({
+      message: 'Moderator created successfully',
+      moderator: { id: 'new-id', role: UserRole.AIRLINE_MODERATOR },
+    }),
   };
   const airlines = {
     findOne: jest
@@ -99,16 +97,20 @@ describe('ACC-13 safe creation policy and owner delegation (offline)', () => {
     expect(query.session).toHaveBeenCalledWith(session);
     expect(result).toEqual(await users.createModerator.mock.results[0].value);
   });
-  it('stops hotel creation before any account/audit/provider assignment write', async () => {
+  it('delegates hotel provider validation and assignment to the account owner in the same transaction', async () => {
     const { service, users, airlines, session } = setup();
-    await expect(
-      service.createModerator(
-        { ...valid(), role: UserRole.HOTEL_MODERATOR },
-        session,
-        actorId,
-      ),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(users.createModerator).not.toHaveBeenCalled();
+    await service.createModerator(
+      { ...valid(), role: UserRole.HOTEL_MODERATOR },
+      session,
+      actorId,
+    );
+    expect(users.createModerator).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: UserRole.HOTEL_MODERATOR,
+        assignedProviderId: providerId,
+      }),
+      session,
+    );
     expect(airlines.findOne).not.toHaveBeenCalled();
   });
   it('rejects nonexistent/wrong-provider IDs through the airline lookup', async () => {

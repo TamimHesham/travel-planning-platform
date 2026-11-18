@@ -152,6 +152,7 @@ function mapRecord(value: unknown): AdministrativeBookingDto {
     reference: row.reference as string | null,
     user: { id: row.userId as string, name: row.userName as string },
     providers,
+    provider: providers[0],
     ...(segments ? { segments } : {}),
     dates: { start: row.startDate as string, end: row.endDate as string },
     amount: { value: row.amount, currency: row.currency as string },
@@ -200,10 +201,26 @@ export class BookingInspectionService {
   // Production HTTP deliberately returns 503; no mock reader is wired there.
   async listBookings(
     input: unknown = {},
+    scope?: {
+      type: InspectionBookingType;
+      providerId: string;
+      flightId?: string;
+    },
   ): Promise<AdministrativeBookingPageDto> {
     const dto = validateBookingInspectionQuery(input);
     const page = dto.page ?? 1;
+    if (scope && dto.type && dto.type !== scope.type)
+      throw new BadRequestException(
+        'Booking type does not match this provider endpoint',
+      );
     const query: BookingInspectionReadRequest = {
+      ...(scope
+        ? {
+            type: scope.type,
+            providerId: scope.providerId,
+            ...(scope.flightId ? { flightId: scope.flightId } : {}),
+          }
+        : {}),
       ...(dto.type ? { type: dto.type } : {}),
       ...(dto.status ? { status: dto.status } : {}),
       ...(dto.from ? { from: dto.from } : {}),
@@ -223,7 +240,7 @@ export class BookingInspectionService {
       // Never forward owner/adapter error messages that may contain private data.
       if (error instanceof ServiceUnavailableException) {
         throw new ServiceUnavailableException(
-          'ACC-17 booking retrieval is blocked or unavailable pending the booking read dependency',
+          'Booking inspection is temporarily unavailable',
         );
       }
       throw new BadGatewayException('Booking read dependency failed');

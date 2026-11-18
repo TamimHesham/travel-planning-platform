@@ -61,7 +61,7 @@ export async function main() {
   }
 }
 
-if (require.main === module) {
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void main().catch(() => {
     console.error(
       'GEN-12 seeding failed. Check validation, explicit approval and local configuration.',

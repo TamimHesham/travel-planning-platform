@@ -34,6 +34,8 @@ export const HotelPolicySchema = SchemaFactory.createForClass(HotelPolicy);
 
 @Schema({ timestamps: true })
 export class Hotel {
+  @Prop({ type: Number, default: 0, select: false })
+  bookingFence: number;
   @Prop({ required: true, trim: true, maxlength: 120 })
   name: string;
 
@@ -52,7 +54,14 @@ export class Hotel {
   @Prop({ required: true, min: 1, max: 5 })
   starRating: number;
 
-  @Prop({ type: [String], default: [] })
+  @Prop({
+    type: [String],
+    default: [],
+    validate: {
+      validator: (photos: string[]) => photos.length <= 5,
+      message: 'A hotel may have no more than five photos',
+    },
+  })
   photos: string[];
 
   @Prop({ type: Number, default: null, min: 1, max: 5 })
@@ -70,10 +79,10 @@ export class Hotel {
   @Prop({
     type: Types.ObjectId,
     ref: 'User',
-    required: true,
+    default: null,
     index: true,
   })
-  moderatorId: Types.ObjectId;
+  moderatorId: Types.ObjectId | null;
 
   @Prop({ type: Boolean, default: true, index: true })
   isActive: boolean;

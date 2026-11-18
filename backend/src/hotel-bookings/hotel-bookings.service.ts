@@ -9,8 +9,14 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { randomBytes } from 'node:crypto';
-import { ClientSession, Connection, Model, Types } from 'mongoose';
+import type { ClientSession, Connection } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
+import { Availability } from '../hotels/schemas/availability.schema';
+import {
+  isOverlappingPeriod,
+  isWithinBookablePeriod,
+} from '../hotels/availability.utils';
 import {
   HotelBooking,
   HotelBookingStatus,
@@ -56,6 +62,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectModel(HotelBooking.name) private readonly bookingModel: Model<HotelBooking>,
     @InjectModel(HotelRoomNightClaim.name) private readonly claimModel: Model<HotelRoomNightClaim>,
+    @InjectModel(Availability.name) private readonly availabilityModel: Model<Availability>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
 
@@ -71,6 +78,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   private async hotelById(id: string, session?: ClientSession): Promise<RecordValue> {
     const hotel = await this.connection.collection(HOTEL_COLLECTION).findOne({ _id: validObjectId(id) }, { session });
     if (!hotel) throw new NotFoundException('Hotel was not found');
+    if (session) await this.connection.collection(HOTEL_COLLECTION).updateOne({ _id: hotel._id }, { $inc: { bookingFence: 1 } }, { session });
     const value = hotel as RecordValue;
     if (value.isActive === false || value.active === false || value.status === 'inactive' || value.status === 'deactivated') {
       throw new ConflictException('This hotel is not accepting reservations');
@@ -95,6 +103,25 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async isRoomBlocked(room: RecordValue, nights: Date[], session?: ClientSession): Promise<boolean> {
+    const period = {
+      startDate: nights[0],
+      endDate: new Date(nights[nights.length - 1].getTime() + DAY_MS),
+    };
+    let availabilityQuery = this.availabilityModel.findOne({
+      roomId: new Types.ObjectId(String(room._id)),
+    });
+    if (session) availabilityQuery = availabilityQuery.session(session);
+    const providerAvailability = await availabilityQuery.lean().exec();
+    if (
+      !providerAvailability ||
+      !isWithinBookablePeriod(period, providerAvailability.bookablePeriods) ||
+      providerAvailability.blockedPeriods.some((blockedPeriod) =>
+        isOverlappingPeriod(period, blockedPeriod),
+      )
+    ) {
+      return true;
+    }
+
     const blockedValues: unknown[] = [
       ...(Array.isArray(room.blockedDates) ? room.blockedDates : []),
       ...(Array.isArray(room.blockedRanges) ? room.blockedRanges : []),
@@ -143,6 +170,14 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  private async fenceAccount(userId: Types.ObjectId | string, session: ClientSession, requireActive = false) {
+    const result = await this.connection.collection('users').updateOne(
+      { _id: new Types.ObjectId(String(userId)), status: requireActive ? 'active' : { $ne: 'deleted' } },
+      { $inc: { bookingFence: 1 } }, { session },
+    );
+    if (result.matchedCount !== 1) throw new ConflictException('The booking account is unavailable or deactivated');
+  }
+
   async create(userId: string, dto: CreateHotelBookingDto) { return this.createHold(userId, dto); }
 
   async createHold(userId: string, dto: CreateHotelBookingDto) {
@@ -161,6 +196,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     let result: RecordValue | undefined;
     try {
       await session.withTransaction(async () => {
+        await this.fenceAccount(userId, session, true);
         const hotel = await this.hotelById(dto.hotelId, session);
         const roomIds = dto.roomAllocations.map((allocation) => validObjectId(allocation.roomId));
         const rooms = await Promise.all(dto.roomAllocations.map((allocation) => this.roomById(allocation.roomId, dto.hotelId, session)));
@@ -194,10 +230,11 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         }).session(session).select('roomId night').lean().exec();
         if (conflictingClaims.length) throw new ConflictException('At least one selected room-night is already reserved or held');
 
-        const policy = hotel.cancellationPolicy ?? record(hotel.policies).cancellationPolicy ?? null;
+        const hotelPolicy = record(hotel.policy);
+        const policy = hotelPolicy.cancellationTiers ?? hotel.cancellationPolicy ?? record(hotel.policies).cancellationPolicy ?? null;
         const checkInOut = {
-          checkInTime: hotel.checkInTime ?? hotel.checkIn ?? null,
-          checkOutTime: hotel.checkOutTime ?? hotel.checkOut ?? null,
+          checkInTime: hotelPolicy.checkInTime ?? hotel.checkInTime ?? hotel.checkIn ?? null,
+          checkOutTime: hotelPolicy.checkOutTime ?? hotel.checkOutTime ?? hotel.checkOut ?? null,
         };
         const booking = new this.bookingModel({
           _id: bookingId,
@@ -213,7 +250,11 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           totalPrice: Math.round(totalPrice * 100) / 100,
           currency,
           priceSnapshots: snapshots,
-          cancellationPolicySnapshot: policy ? record(policy) : null,
+          cancellationPolicySnapshot: policy
+            ? Array.isArray(policy)
+              ? { cancellationTiers: policy }
+              : record(policy)
+            : null,
           checkInOutSnapshot: checkInOut,
           bookingReference: `HT-${randomBytes(6).toString('hex').toUpperCase()}`,
           status: HotelBookingStatus.PENDING_PAYMENT,
@@ -270,6 +311,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         if (booking.status !== HotelBookingStatus.PENDING_PAYMENT || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
           throw new ConflictException('Payment cannot confirm an expired or non-pending reservation');
         }
+        await this.fenceAccount(booking.userId, session);
         if (!booking.policiesAcceptedAt) throw new ConflictException('Hotel policies must be accepted before payment');
         await this.hotelById(booking.hotelId.toString(), session);
         const expectedRoomNightClaims = booking.nights * booking.roomIds.length;

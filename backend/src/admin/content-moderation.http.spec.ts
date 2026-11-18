@@ -1,3 +1,4 @@
+import { isolateAdminPersistence } from '../../test/admin-offline-persistence';
 import { BlogModule } from '../blog/blog.module';
 import { ReportsService } from '../blog/reports.service';
 import { INestApplication, Module, ValidationPipe } from '@nestjs/common';
@@ -91,7 +92,9 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
   let jwt: JwtService;
   let service: ContentModerationService;
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AdminModule] })
+    const module = await isolateAdminPersistence(
+      Test.createTestingModule({ imports: [AdminModule] }),
+    )
       .overrideModule(BlogModule)
       .useModule(OfflineBlogModule)
       .overrideModule(UsersModule)

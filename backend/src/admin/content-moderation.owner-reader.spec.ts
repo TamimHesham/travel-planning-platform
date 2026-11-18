@@ -185,7 +185,11 @@ describe('GEN-10 inspected owner visibility limitations (offline, no media file 
   });
   it('owner public comment list excludes hidden comments and rejects hidden parents', async () => {
     const query = { page: 1, limit: 10 };
-    const rows = [{ isHidden: false, content: 'public' }];
+    const rows = [
+      {
+        toObject: () => ({ isHidden: false, content: 'public', author: null }),
+      },
+    ];
     const comments = {
       find: jest.fn(() => ({
         sort: () => ({
@@ -208,13 +212,12 @@ describe('GEN-10 inspected owner visibility limitations (offline, no media file 
       service.listForPost(moderationContentId, query),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
-  it('records that existing media and public post handlers have no route auth guard', () => {
+  it('keeps public media anonymous and optional authentication on public posts', () => {
     expect(
       Reflect.getMetadata('__guards__', BlogController.prototype.serveImage),
     ).toBeUndefined();
     expect(
       Reflect.getMetadata('__guards__', BlogController.prototype.getPost),
-    ).toBeUndefined();
+    ).toHaveLength(1);
   });
 });
-

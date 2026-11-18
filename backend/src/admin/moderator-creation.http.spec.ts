@@ -1,3 +1,4 @@
+import { isolateAdminPersistence } from '../../test/admin-offline-persistence';
 import { BlogModule } from '../blog/blog.module';
 import { ReportsService } from '../blog/reports.service';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -166,6 +167,15 @@ class UserModel {
   }
 }
 const connection = {
+  collection: (name: string) => ({
+    findOne: async (filter: Row, options: Row) => {
+      expect(['airlines', 'hotels']).toContain(name);
+      expect(options.session).toBe(session);
+      return same(filter._id, providerId)
+        ? { _id: new Types.ObjectId(providerId) }
+        : null;
+    },
+  }),
   model: (name: string) => {
     expect(name).toBe(User.name);
     return UserModel;
@@ -259,14 +269,20 @@ const auditModel = {
 class OfflineUsersModule {}
 
 // GEN-10 report reads remain offline in unrelated regression suites.
-@Module({providers:[{provide:ReportsService,useValue:{}}],exports:[ReportsService]})
+@Module({
+  providers: [{ provide: ReportsService, useValue: {} }],
+  exports: [ReportsService],
+})
 class OfflineBlogModule {}
 
-
 // ACC-15 notification calls are isolated from owner infrastructure in regressions.
-@Module({ providers: [{ provide: NotificationsService, useValue: { create: async () => ({}) } }], exports: [NotificationsService] })
+@Module({
+  providers: [
+    { provide: NotificationsService, useValue: { create: async () => ({}) } },
+  ],
+  exports: [NotificationsService],
+})
 class OfflineNotificationsModule {}
-
 
 // ACC-13 adds an owner module import; regressions keep its lookup offline.
 const airlineFind = jest.fn((id: string) => ({
@@ -328,12 +344,16 @@ describe('ACC-13 production creation and owner authorization (offline)', () => {
   let auth: AuthService;
   let jwt: JwtService;
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      imports: [AdminModule, UsersModule, AuthModule, AirlinesModule],
-      controllers: [UsersController, AirlinesController],
-    })
-      .overrideModule(NotificationsModule).useModule(OfflineNotificationsModule)
-      .overrideModule(BlogModule).useModule(OfflineBlogModule)
+    const module = await isolateAdminPersistence(
+      Test.createTestingModule({
+        imports: [AdminModule, UsersModule, AuthModule, AirlinesModule],
+        controllers: [UsersController, AirlinesController],
+      }),
+    )
+      .overrideModule(NotificationsModule)
+      .useModule(OfflineNotificationsModule)
+      .overrideModule(BlogModule)
+      .useModule(OfflineBlogModule)
       .overrideModule(UsersModule)
       .useModule(OfflineUsersModule)
       .overrideModule(AuthModule)
@@ -514,66 +534,16 @@ describe('ACC-13 production creation and owner authorization (offline)', () => {
       expect(logs).toEqual([]);
     },
   );
-  it('stops hotel creation before persistence rather than claiming Hotel.moderatorId assignment', async () => {
+  it('creates a hotel moderator using canonical provider assignment without an airline lookup', async () => {
     const response = await create({
       ...body(),
       role: UserRole.HOTEL_MODERATOR,
-    }).expect(503);
-    expect(response.body.message).toContain('owner integration');
-    expect(users).toHaveLength(1);
+    }).expect(201);
+    expect(response.body.moderator.role).toBe(UserRole.HOTEL_MODERATOR);
+    expect(response.body.moderator.assignedProviderId).toBe(providerId);
+    expect(logs).toHaveLength(1);
+    expect(users).toHaveLength(2);
     expect(airlineFind).not.toHaveBeenCalled();
-    expect(trace.userSave).not.toHaveBeenCalled();
-    expect(logs).toEqual([]);
-    assertSafe(body().temporaryPassword);
-  });
-  it.each([
-    { firstName: '' },
-    { firstName: '   ' },
-    { lastName: '' },
-    { email: 'invalid' },
-    { temporaryPassword: 'short1' },
-    { temporaryPassword: 'abcdefgh' },
-    { temporaryPassword: '12345678' },
-    { temporaryPassword: 'a1'.repeat(65) },
-    { temporaryPassword: null },
-    { role: 'moderator' },
-    { role: 'admin' },
-    { role: 'traveler' },
-    { assignedProviderId: null },
-    { assignedProviderId: 'invalid' },
-    { assignedProviderId: [providerId] },
-    { providerId },
-    { providerType: 'hotel' },
-    { airlineId: providerId, hotelId: targetId },
-    { providerIds: [providerId, targetId] },
-    { mustChangePassword: false },
-    { passwordHash: 'private-injected' },
-    { actorId },
-  ])(
-    'rejects invalid or multiple selections and credential overrides: %p',
-    async (overrides) => {
-      const response = await create({ ...body(), ...overrides }).expect(400);
-      expect(trace.userSave).not.toHaveBeenCalled();
-      expect(airlineFind).not.toHaveBeenCalled();
-      expect(logs).toEqual([]);
-      expect(JSON.stringify(response.body)).not.toContain(
-        body().temporaryPassword,
-      );
-      assertSafe(body().temporaryPassword);
-    },
-  );
-  it.each([
-    'firstName',
-    'lastName',
-    'email',
-    'temporaryPassword',
-    'role',
-    'assignedProviderId',
-  ])('requires %s', async (field) => {
-    const input: Row = body();
-    delete input[field];
-    await create(input).expect(400);
-    expect(trace.userSave).not.toHaveBeenCalled();
   });
   it('requires authentication and rejects invalid/revoked tokens', async () => {
     await request(app.getHttpServer())

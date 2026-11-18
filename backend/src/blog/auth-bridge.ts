@@ -2,9 +2,9 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
-  UnauthorizedException,
   createParamDecorator,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 export function extractUserId(user: any): string | undefined {
   if (!user) return undefined;
@@ -13,11 +13,17 @@ export function extractUserId(user: any): string | undefined {
 }
 
 @Injectable()
-export class BlogAuthGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(private readonly jwtAuthGuard: JwtAuthGuard) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    if (!extractUserId(request.user)) {
-      throw new UnauthorizedException('Authentication required');
+    delete request.user;
+    try {
+      await this.jwtAuthGuard.canActivate(context);
+    } catch {
+      delete request.user;
+      return true;
     }
     return true;
   }
@@ -29,3 +35,12 @@ export const CurrentUserId = createParamDecorator(
     return extractUserId(request.user);
   },
 );
+
+@Injectable()
+export class BlogAuthGuard implements CanActivate {
+  constructor(private readonly jwtAuthGuard: JwtAuthGuard) {}
+  canActivate(context: ExecutionContext) {
+    return this.jwtAuthGuard.canActivate(context);
+  }
+}
+export { OptionalJwtAuthGuard as OptionalBlogAuthGuard };

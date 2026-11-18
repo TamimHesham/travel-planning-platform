@@ -6,7 +6,12 @@ import { validateReferenceData } from './validate-reference-data';
 // overwrite a different packaged dataset. The JSON remains the single source.
 export function packageReferenceData(
   targetDirectory: string,
-  sourcePath = resolve(__dirname, 'data/reference-seed-data.json'),
+  sourcePath = resolve(
+    typeof __dirname === 'undefined'
+      ? resolve(process.cwd(), 'src/reference-data')
+      : __dirname,
+    'data/reference-seed-data.json',
+  ),
 ) {
   const source = readFileSync(sourcePath);
   validateReferenceData(JSON.parse(source.toString('utf8')));
@@ -28,7 +33,7 @@ export function packageReferenceData(
   return destination;
 }
 
-if (require.main === module) {
+if (typeof require !== 'undefined' && require.main === module) {
   const [targetDirectory] = process.argv.slice(2);
   if (!targetDirectory || process.argv.length !== 3) {
     console.error(

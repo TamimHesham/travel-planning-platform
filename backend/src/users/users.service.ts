@@ -1,3 +1,4 @@
+import { AccountLifecycleService } from './account-lifecycle.service';
 import { Airline } from '../airlines/schemas/airline.schema';
 import {
 
@@ -27,7 +28,7 @@ import * as bcrypt from 'bcrypt';
 
 import { Injectable } from '@nestjs/common';
 
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 
 import { ClientSession, Model } from 'mongoose';
 
@@ -46,6 +47,8 @@ import { User,UserRole,  UserDocument, UserStatus } from './schemas/user.schema'
 export class UsersService {
 
   constructor(
+    @InjectConnection() private readonly connection: import('mongoose').Connection,
+    private readonly lifecycle: AccountLifecycleService,
 
     @InjectModel(User.name)
 
@@ -360,6 +363,8 @@ async updateProfile(userId: string, dto: UpdateProfileDto) {
 
   if (dto.preferredCurrency !== undefined) {
 
+    const supported = await this.connection.collection('countries').findOne({ currency: dto.preferredCurrency }, { projection: { _id: 1 } });
+    if (!supported) throw new BadRequestException('Preferred currency is not supported by the reference dataset');
     updateData.preferredCurrency = dto.preferredCurrency;
 
   }
@@ -470,62 +475,8 @@ async changePassword(
 }
 
 
-async deactivateAccount(userId: string) {
-
-  const user = await this.userModel.findOneAndUpdate(
-
-    {
-
-      _id: userId,
-
-      status: UserStatus.ACTIVE,
-
-    },
-
-    {
-
-      $set: {
-
-        status: UserStatus.DELETED,
-
-      },
-
-      $inc: {
-
-        tokenVersion: 1,
-
-      },
-
-    },
-
-    {
-
-      new: true,
-
-    },
-
-  );
-
-
-
-  if (!user) {
-
-    throw new UnauthorizedException(
-
-      'Account not found or already deactivated',
-
-    );
-
-  }
-
-
-
-  return {
-
-    message: 'Account deactivated successfully',
-
-  };
-
+async deactivateAccount(userId: string, confirmed: boolean) {
+  return this.lifecycle.deactivate(userId, confirmed);
 }
 
 async findAllUsers(
@@ -544,7 +495,7 @@ async findAllUsers(
 
   page = Math.max(1, Math.floor(page));
 
-  limit = Math.min(100, Math.max(1, Math.floor(limit)));
+  limit = 10;
 
 
 
@@ -874,6 +825,10 @@ async createModerator(
     throw new BadRequestException('Invalid provider ID');
   }
 
+  const provider = await this.connection.collection(dto.role === UserRole.HOTEL_MODERATOR ? 'hotels' : 'airlines')
+    .findOne({ _id: new Types.ObjectId(dto.assignedProviderId) }, { session });
+  if (!provider) throw new NotFoundException('Assigned provider not found');
+
   const existingUser = await this.userModel
     .findOne({ email })
     .session(session ?? null);
@@ -895,6 +850,7 @@ async createModerator(
     role: dto.role,
     status: UserStatus.ACTIVE,
     assignedProviderId: dto.assignedProviderId,
+    ...(dto.role === UserRole.AIRLINE_MODERATOR ? { airlineId: new Types.ObjectId(dto.assignedProviderId) } : {}),
     mustChangePassword: true,
     failedLoginAttempts: 0,
     tokenVersion: 0,
@@ -1047,6 +1003,7 @@ async resetPassword(token: string, newPassword: string) {
 async adminResetPassword(
   userId: string,
   session?: ClientSession,
+  adminChosenPassword?: string,
 ) {
   if (!Types.ObjectId.isValid(userId)) {
     throw new BadRequestException('Invalid user ID');
@@ -1072,7 +1029,7 @@ async adminResetPassword(
     );
   }
 
-  const temporaryPassword =
+  const temporaryPassword = adminChosenPassword ??
     `Tmp9!${randomBytes(18).toString('base64url')}`;
 
   const passwordHash = await bcrypt.hash(temporaryPassword, 12);
