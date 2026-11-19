@@ -12,6 +12,11 @@ import { ExchangeRateService } from './services/exchange-rate.service';
 import { CreateTransportCostDto } from './dto/create-transport-cost.dto';
 import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
 import { CreateActivityImageDto } from './dto/create-activity-image.dto';
+import { FlightsService } from '../flights/flights.service';
+import { HotelsService } from '../hotels/hotels.service';
+import { SearchHotelsDto } from '../hotels/dto/search-hotels.dto';
+import { ItinerarySearchFlightsDto } from './dto/itinerary-search-flights.dto';
+import { ItinerarySearchHotelsDto } from './dto/itinerary-search-hotels.dto';
 import{
       Injectable,
       NotFoundException,
@@ -23,16 +28,25 @@ import {
   ItineraryDocument,
 } from './schemas/itinerary.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
+import {
+  SearchFlightsDto,
+  TripType,
+  SearchSortBy,
+  SortOrder,
+} from '../flights/dto/search-flights.dto';
 
 @Injectable()
 export class ItinerariesService {
   constructor(
-    @InjectModel(Itinerary.name)
-    private readonly itineraryModel: Model<ItineraryDocument>,
+  @InjectModel(Itinerary.name)
+  private readonly itineraryModel: Model<ItineraryDocument>,
 
+  private readonly exchangeRateService: ExchangeRateService,
 
-    private readonly exchangeRateService: ExchangeRateService,
-  ) {}
+  private readonly flightsService: FlightsService,
+
+  private readonly hotelsService: HotelsService,
+) {}
 
   // ITN-01: Create a new itinerary
   async create(
@@ -271,6 +285,12 @@ async update(
     const itinerary = await this.findOne(itineraryId, ownerId);
 
     const currentDays = itinerary.days;
+
+    if (new Set(reorderDto.dayIds).size !== reorderDto.dayIds.length) {
+  throw new BadRequestException(
+    'Duplicate day IDs are not allowed',
+  );
+}
 
     // All existing days must be included exactly once
     if (reorderDto.dayIds.length !== currentDays.length) {
@@ -945,10 +965,14 @@ async update(
         date: day.date,
 
         activities: day.activities.map((activity) => ({
-          title: activity.title,
-          description: activity.description,
-          startTime: activity.startTime,
-        })),
+  title: activity.title,
+  description: activity.description,
+  startTime: activity.startTime,
+  images: (activity.images ?? []).map((image) => ({
+    url: image.url,
+    caption: image.caption,
+  })),
+})),
       })),
 
       // Copy budget entries
@@ -1176,6 +1200,84 @@ async update(
   }
 
 
+
+
+  // Search available flights for an itinerary
+
+
+async searchItineraryFlights(
+  itineraryId: string,
+  ownerId: string,
+  searchDto: ItinerarySearchFlightsDto,
+) {
+  const itinerary = await this.findOne(itineraryId, ownerId);
+
+  const departureDate =
+    searchDto.departureDate ??
+    itinerary.startDate.toISOString().slice(0, 10);
+
+  const flightQuery: SearchFlightsDto = {
+    tripType: searchDto.tripType ?? TripType.ONE_WAY,
+    departureAirportCode: searchDto.departureAirportCode,
+    arrivalAirportCode: searchDto.arrivalAirportCode,
+    departureDate,
+    returnDate: searchDto.returnDate,
+    cabin: searchDto.cabin,
+    adults: searchDto.adults ?? 1,
+    children: searchDto.children ?? 0,
+    infants: searchDto.infants ?? 0,
+    minPrice: searchDto.minPrice,
+    maxPrice: searchDto.maxPrice,
+    sortBy: searchDto.sortBy ?? SearchSortBy.DEPARTURE,
+    sortOrder: searchDto.sortOrder ?? SortOrder.ASC,
+  };
+
+  return this.flightsService.search(flightQuery);
+}
+
+
+
+// Search available hotels for an itinerary
+
+
+async searchItineraryHotels(
+  itineraryId: string,
+  ownerId: string,
+  searchDto: ItinerarySearchHotelsDto,
+) {
+  const itinerary = await this.findOne(itineraryId, ownerId);
+
+  const checkIn =
+    searchDto.checkIn ??
+    itinerary.startDate.toISOString().slice(0, 10);
+
+  const checkoutDate = new Date(itinerary.startDate);
+  checkoutDate.setUTCDate(
+    checkoutDate.getUTCDate() + Math.max(itinerary.days.length, 1),
+  );
+
+  const checkOut =
+    searchDto.checkOut ??
+    checkoutDate.toISOString().slice(0, 10);
+
+  const hotelQuery: SearchHotelsDto = {
+    city: searchDto.city ?? itinerary.days[0]?.city,
+    country: searchDto.country ?? itinerary.country,
+    checkIn,
+    checkOut,
+    guests: searchDto.guests ?? 1,
+    numberOfRooms: searchDto.numberOfRooms ?? 1,
+    minPrice: searchDto.minPrice,
+    maxPrice: searchDto.maxPrice,
+    minAverageRating: searchDto.minAverageRating,
+    sortBy: searchDto.sortBy ?? 'pricePerNight',
+    sortOrder: searchDto.sortOrder ?? 'asc',
+    page: searchDto.page ?? 1,
+    limit: searchDto.limit ?? 20,
+  };
+
+  return this.hotelsService.searchHotels(hotelQuery);
+}
 
 
 

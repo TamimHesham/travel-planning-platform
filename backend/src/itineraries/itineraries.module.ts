@@ -12,6 +12,8 @@ import { ItineraryAuthGuard } from './guards/itinerary-auth.guard';
 import { ActivitiesController } from './activities.controller';
 import { BudgetsController } from './budgets.controller';
 import { TransportCostsController } from './transport-costs.controller';
+import { FlightsModule } from '../flights/flights.module';
+import { HotelsModule } from '../hotels/hotels.module';
 import {
   Itinerary,
   ItinerarySchema,
@@ -20,6 +22,8 @@ import {
 @Module({
   imports: [
     AuthModule,
+    FlightsModule,
+    HotelsModule,
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
     ]),

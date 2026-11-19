@@ -36,6 +36,10 @@ import { UpdateBudgetEntryDto } from './dto/update-budget-entry.dto';
 import { CreateTransportCostDto } from './dto/create-transport-cost.dto';
 import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
 import { CreateActivityImageDto } from './dto/create-activity-image.dto';
+import { SearchFlightsDto } from '../flights/dto/search-flights.dto';
+import { SearchHotelsDto } from '../hotels/dto/search-hotels.dto';
+import { ItinerarySearchFlightsDto } from './dto/itinerary-search-flights.dto';
+import { ItinerarySearchHotelsDto } from './dto/itinerary-search-hotels.dto';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -439,6 +443,36 @@ export class ItinerariesController {
   }
 
 
+
+  // ITN: Search flights for an itinerary
+@Get(':id/flights')
+@ApiOperation({ summary: 'Search flights for an itinerary' })
+searchFlights(
+  @Param('id') id: string,
+  @Req() req: AuthenticatedRequest,
+  @Query() query: ItinerarySearchFlightsDto,
+) {
+  return this.itinerariesService.searchItineraryFlights(
+    id,
+    req.user.userId,
+    query,
+  );
+}
+
+// ITN: Search hotels for an itinerary
+@Get(':id/hotels')
+@ApiOperation({ summary: 'Search hotels for an itinerary' })
+searchHotels(
+  @Param('id') id: string,
+  @Req() req: AuthenticatedRequest,
+  @Query() query: ItinerarySearchHotelsDto,
+) {
+  return this.itinerariesService.searchItineraryHotels(
+    id,
+    req.user.userId,
+    query,
+  );
+}
 
 
 }
