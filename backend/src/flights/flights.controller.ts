@@ -55,7 +55,7 @@ export class FlightsController {
       );
     }
 
-    return this.flightsService.getBookingReport();
+    return this.flightsService.getBookingReport(request.user.airlineId);
   }
 
   @Get('reports/bookings.csv')
@@ -70,7 +70,7 @@ export class FlightsController {
       );
     }
 
-    return this.flightsService.getBookingReportCsv();
+    return this.flightsService.getBookingReportCsv(request.user.airlineId);
   }
 
   @Get(':flightId')
