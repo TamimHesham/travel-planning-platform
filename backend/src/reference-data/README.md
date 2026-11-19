@@ -84,30 +84,13 @@ existing records/indexes and coordinate Member 2's airport setup. The existing
 no connection or writes. Execution also initializes only Task 8's schema models
 and may initialize their own collections/indexes through Mongoose.
 
-## Compiled JSON packaging without shared build edits
+## Compiled JSON packaging
 
-Bare TypeScript/Nest compilation does not currently copy the JSON asset. Shared
-nest-cli.json, package scripts, app.module.ts and compiler configuration were not
-changed. A Task 8-only release step now packages the original bytes:
-
-```text
-# After an approved successful build, from backend (not run in this task):
-node -r ts-node/register src/reference-data/package-reference-data.ts dist/reference-data
-```
-
-Use the actual directory containing compiled validate-reference-data.js if the
-build layout differs. The packager validates the source before writing, requires
-a compiled loader at the destination, and copies to data/reference-seed-data.json
-relative to that module. It accepts an identical existing asset and refuses to
-overwrite a different one. Deploy the compiled reference-data directory together
-with its data subdirectory; the runtime loader then needs no source checkout.
-
-This is an explicit packaging step, not an automatic Nest asset hook. If the team
-wants it automatic, the leader must approve a shared build/CI asset-copy hook for
-this JSON. The helper itself does not require any shared configuration edit.
-Production compilation remains blocked by missing installed dependencies; full
-repository checking additionally reports owner test errors. No full application
-build was attempted; only the isolated reference artifact was compiled and verified.
+Nest packages `data/reference-seed-data.json` next to the compiled seed
+script. From `backend`, run `npm run build` and `npm run seed:reference`
+to validate the compiled asset without a database connection. Run
+`npm run seed:airports` to validate the airport dataset. The root README
+lists the commands that write to the configured test database.
 
 ## Offline verification
 

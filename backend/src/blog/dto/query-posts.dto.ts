@@ -18,7 +18,7 @@ export class PaginationDto {
   @Min(1)
   page?: number;
 
-  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 50 })
+  @ApiPropertyOptional({ default: 10, deprecated: true, description: 'Page size is fixed at 10' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -28,7 +28,7 @@ export class PaginationDto {
 }
 
 export class QueryPostsDto extends PaginationDto {
-  @ApiPropertyOptional({ description: 'Full-text search in title and content' })
+  @ApiPropertyOptional({ description: 'Search published titles, tags and author names' })
   @IsOptional()
   @IsString()
   @MaxLength(100)

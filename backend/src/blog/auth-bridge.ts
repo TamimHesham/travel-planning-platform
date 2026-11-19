@@ -1,3 +1,4 @@
+import { UserRole } from '../users/schemas/user.schema';
 import {
   CanActivate,
   ExecutionContext,
@@ -44,3 +45,10 @@ export class BlogAuthGuard implements CanActivate {
   }
 }
 export { OptionalJwtAuthGuard as OptionalBlogAuthGuard };
+
+export type ContentViewer = { userId: string; role: UserRole };
+
+export const CurrentContentViewer = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): ContentViewer | undefined =>
+    context.switchToHttp().getRequest().user,
+);

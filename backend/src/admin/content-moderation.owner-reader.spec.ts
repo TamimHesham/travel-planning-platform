@@ -1,7 +1,6 @@
 import {
   BadGatewayException,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { BlogService } from '../blog/blog.service';
 import { CommentsService } from '../blog/comments.service';
@@ -26,7 +25,7 @@ import { UserRole, UserStatus } from '../users/schemas/user.schema';
 
 describe('GEN-10 actual exported report reads and canonical adapter', () => {
   const fixture = createReportStore();
-  const reader = new OwnerModerationReader(fixture.service);
+  const reader = new OwnerModerationReader(fixture.service, { record: jest.fn() } as never);
   beforeEach(() => {
     jest.clearAllMocks();
     fixture.reset();
@@ -43,7 +42,7 @@ describe('GEN-10 actual exported report reads and canonical adapter', () => {
     expect(page.items).toHaveLength(10);
     expect(page.total).toBe(21);
     expect(fixture.store.find).toHaveBeenCalledWith({ status: 'pending' });
-    expect(fixture.store.sort).toHaveBeenCalledWith({ createdAt: -1 });
+    expect(fixture.store.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
     expect(fixture.store.limit).toHaveBeenCalledWith(10);
     expect(fixture.store.populate).toHaveBeenCalledWith(
       'reporter',
@@ -97,25 +96,24 @@ describe('GEN-10 actual exported report reads and canonical adapter', () => {
     await expect(reader.findReport(moderationActorId)).rejects.toThrow();
   });
   it.each([ModeratedContentType.REVIEW, ModeratedContentType.ITINERARY])(
-    'blocks unsupported %s report filters without pretending no matches',
+    'reads %s report filters through the report owner',
     async (contentType) => {
-      await expect(
-        reader.listOpenReports({ ...query, contentType }),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-      expect(fixture.store.find).not.toHaveBeenCalled();
+      fixture.store.rows[0].targetType = contentType;
+      const result = await reader.listOpenReports({ ...query, contentType });
+      expect(result.items).toEqual([expect.objectContaining({ contentType })]);
     },
   );
   it.each(Object.values(ModeratedContentType))(
-    'never bypasses owner restrictions to read %s content',
+    'returns an allowlisted snapshot for %s',
     async (type) => {
-      await expect(
-        reader.findContent(type, moderationContentId),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(await reader.findContent(type, moderationContentId)).toEqual({
+        id: moderationContentId, authorId: moderationReporterId, type, state: 'available',
+      });
     },
   );
   it.each([
     { status: 'unknown' },
-    { targetType: 'review' },
+    { targetType: 'hotel' },
     { _id: 'bad' },
     { reporter: {} },
     { reason: null },
@@ -124,7 +122,7 @@ describe('GEN-10 actual exported report reads and canonical adapter', () => {
       mapOwnerReport({ ...fixture.store.rows[0], ...override }),
     ).toThrow(BadGatewayException);
   });
-  it('blocks valid dismissal without owner resolve, transaction or audit attempts', async () => {
+  it('applies a valid dismissal without changing the associated content', async () => {
     const users = {
       findById: async () => ({
         role: UserRole.ADMIN,
@@ -133,7 +131,6 @@ describe('GEN-10 actual exported report reads and canonical adapter', () => {
     };
     const moderation = new ContentModerationService(users as never, reader);
     const resolve = jest.spyOn(fixture.service, 'resolve');
-    const before = fixture.store.rows[0].status;
     const plan = await moderation.prepareReportResolution(moderationActorId, {
       reportId: String(fixture.store.rows[0]._id),
       decision: 'dismiss',
@@ -147,9 +144,10 @@ describe('GEN-10 actual exported report reads and canonical adapter', () => {
         reportId: String(fixture.store.rows[0]._id),
         decision: 'dismiss',
       }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(resolve).not.toHaveBeenCalled();
-    expect(fixture.store.rows[0].status).toBe(before);
+    ).resolves.toMatchObject({ decision: 'dismiss' });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(fixture.store.rows[0].status).toBe('dismissed');
+    expect(fixture.content.moderate).not.toHaveBeenCalled();
     resolve.mockRestore();
   });
 });
@@ -212,10 +210,10 @@ describe('GEN-10 inspected owner visibility limitations (offline, no media file 
       service.listForPost(moderationContentId, query),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
-  it('keeps public media anonymous and optional authentication on public posts', () => {
+  it('uses optional authentication for blog media and post visibility', () => {
     expect(
       Reflect.getMetadata('__guards__', BlogController.prototype.serveImage),
-    ).toBeUndefined();
+    ).toHaveLength(1);
     expect(
       Reflect.getMetadata('__guards__', BlogController.prototype.getPost),
     ).toHaveLength(1);

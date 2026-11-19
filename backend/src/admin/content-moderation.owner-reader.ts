@@ -1,8 +1,10 @@
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { ReportAction } from '../blog/dto/report.dto';
+import type { ModerationPlan } from './content-moderation.service';
 import {
   BadGatewayException,
   Injectable,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { isMongoId } from 'class-validator';
@@ -10,6 +12,7 @@ import { ReportsService } from '../blog/reports.service';
 import { ReportStatus, ReportTargetType } from '../blog/schemas/report.schema';
 import {
   ModeratedContentType,
+  ModerationContentState,
   ModerationReportStatus,
 } from './dto/content-moderation.dto';
 import type {
@@ -41,10 +44,7 @@ export function mapOwnerReport(input: unknown): ModerationReportSnapshot {
           ].includes(row.status as ReportStatus)
         ? ModerationReportStatus.RESOLVED
         : invalid();
-  if (
-    row.targetType !== ReportTargetType.POST &&
-    row.targetType !== ReportTargetType.COMMENT
-  )
+  if (!Object.values(ReportTargetType).includes(row.targetType as ReportTargetType))
     return invalid();
   let reporterId: string | null;
   if (row.reporter === null)
@@ -73,17 +73,11 @@ export function mapOwnerReport(input: unknown): ModerationReportSnapshot {
 
 @Injectable()
 export class OwnerModerationReader implements ModerationReader {
-  constructor(private readonly reports: ReportsService) {}
+  constructor(
+    private readonly reports: ReportsService,
+    private readonly audit: AuditLogsService,
+  ) {}
   async listOpenReports(query: OpenReportReadRequest) {
-    if (
-      query.contentType &&
-      ![ModeratedContentType.POST, ModeratedContentType.COMMENT].includes(
-        query.contentType,
-      )
-    )
-      throw new ServiceUnavailableException(
-        'Review/itinerary reports are not supported by the report owner',
-      );
     const page = query.offset / 10 + 1;
     const result = await this.reports.findAll({
       page,
@@ -113,11 +107,33 @@ export class OwnerModerationReader implements ModerationReader {
       throw error;
     }
   }
-  async findContent(_type: ModeratedContentType, _id: string): Promise<never> {
-    // No safe exported administrator content snapshot API exists. Never impersonate
-    // the author or query owner models to bypass visibility/ownership restrictions.
-    throw new ServiceUnavailableException(
-      'Administrator content lookup and audited moderation require owner interfaces',
-    );
+  async findContent(type: ModeratedContentType, id: string) {
+    const item = await this.reports.findContent(type as unknown as ReportTargetType, id);
+    if (!item) return null;
+    return {
+      id,
+      type,
+      authorId: item.authorId,
+      state: item.hidden ? ModerationContentState.HIDDEN : ModerationContentState.AVAILABLE,
+    };
+  }
+
+  async apply(plan: ModerationPlan) {
+    await this.reports.transaction(async (session) => {
+      if (plan.reportId) {
+        await this.reports.resolve(
+          plan.reportId, plan.audit.actorId, plan.decision as unknown as ReportAction, session,
+        );
+      }
+      if (plan.contentChange !== 'none') {
+        await this.reports.moderate(
+          plan.contentType as unknown as ReportTargetType,
+          plan.contentId,
+          plan.contentChange === 'hide',
+          session,
+        );
+      }
+      await this.audit.record(plan.audit, session);
+    });
   }
 }

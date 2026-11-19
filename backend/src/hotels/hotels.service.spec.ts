@@ -194,7 +194,7 @@ describe('HotelsService', () => {
             startingPrice: 145,
           },
         ],
-        pagination: { page: 1, limit: 1, total: 1, pages: 1 },
+        pagination: { page: 1, limit: 10, total: 1, pages: 1 },
       });
     });
 
@@ -414,14 +414,14 @@ describe('HotelsService', () => {
           { page: 2, limit: 20 },
         );
 
-        expect(hotelReviewModel.find).toHaveBeenCalledWith({ hotelId });
+        expect(hotelReviewModel.find).toHaveBeenCalledWith({ hotelId, isHidden: { $ne: true } });
         expect(hotelReviewModel.find.mock.results[0].value.sort).toHaveBeenCalledWith({
           createdAt: -1,
         });
-        expect(hotelReviewModel.find.mock.results[0].value.skip).toHaveBeenCalledWith(20);
+        expect(hotelReviewModel.find.mock.results[0].value.skip).toHaveBeenCalledWith(10);
         expect(result).toEqual({
           data: [{ ...review, authorName: 'Test Traveler' }],
-          pagination: { page: 2, limit: 20, total: 21, pages: 2 },
+          pagination: { page: 2, limit: 10, total: 21, pages: 3 },
         });
       });
     });

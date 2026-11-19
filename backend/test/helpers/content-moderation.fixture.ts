@@ -69,23 +69,29 @@ export function createReportStore() {
       if (store.failFind) throw new Error('private report detail');
       return store.rows.find((row) => String(row._id) === id) ?? null;
     }),
+    db: {
+      transaction: async (work: (session: object) => Promise<unknown>) => {
+        const before = store.rows.map((row) => ({ ...row }));
+        try { return await work(session); }
+        catch (error) { store.rows = before; throw error; }
+      },
+    },
+    updateOne: jest.fn(async (filter, update) => {
+      const row = store.rows.find((item) =>
+        String(item._id) === filter._id && item.status === filter.status);
+      if (row) Object.assign(row, update.$set);
+      return { matchedCount: row ? 1 : 0 };
+    }),
     create: store.writes,
     updateMany: store.writes,
     findByIdAndUpdate: store.writes,
   };
-  const unsafe = {
-    adminHidePost: store.writes,
-    adminDeletePost: store.writes,
-    adminHide: store.writes,
-    adminDelete: store.writes,
+  const session = {};
+  const content = {
+    find: jest.fn(async () => ({ authorId: moderationReporterId, hidden: false })),
+    moderate: jest.fn(async () => undefined),
   };
-  const service = new ReportsService(
-    model as never,
-    unsafe as never,
-    unsafe as never,
-    unsafe as never,
-    unsafe as never,
-  );
+  const service = new ReportsService(model as never, content as never);
   function reset() {
     store.failList = false;
     store.failFind = false;
@@ -114,5 +120,5 @@ export function createReportStore() {
     }));
   }
   reset();
-  return { store, model, service, reset };
+  return { store, model, service, content, session, reset };
 }

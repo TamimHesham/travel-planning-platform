@@ -40,8 +40,8 @@ export class ReferenceDataController {
   currencies(@Query() query: ReferencePageQueryDto) { return this.referenceDataService.listSupportedCurrencies(query); }
 
   @Get('airports')
-  findAllAirports() {
-    return this.referenceDataService.findAllAirports();
+  findAllAirports(@Query() query: ReferencePageQueryDto) {
+    return this.referenceDataService.listAirports(query);
   }
 
   @Get('airports/:iataCode')

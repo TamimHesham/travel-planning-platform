@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import {
   Notification,
   NotificationDocument,
@@ -27,14 +28,18 @@ export class NotificationsService {
     title: string,
     message: string,
     metadata: Record<string, unknown> = {},
+    session?: ClientSession,
   ): Promise<NotificationDocument> {
-    return this.notificationModel.create({
+    const notification = {
       userId: new Types.ObjectId(userId),
       type,
       title,
       message,
       metadata,
-    });
+    };
+    if (!session) return this.notificationModel.create(notification);
+    const [created] = await this.notificationModel.create([notification], { session });
+    return created;
   }
 
   async findForUser(userId: string, page = 1) {

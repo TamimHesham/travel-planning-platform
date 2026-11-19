@@ -6,6 +6,7 @@ export type FlightDocument = HydratedDocument<Flight>;
 export enum FlightStatus {
   SCHEDULED = 'scheduled',
   CANCELLED = 'cancelled',
+  DEPARTED = 'departed',
 }
 
 export enum CabinCategory {
@@ -40,6 +41,9 @@ export class CabinInventory {
 
   @Prop({ required: true, min: 0 })
   freeBaggageAllowanceKg: number;
+
+  @Prop({ type: Number, min: 0, default: 0 })
+  freeBaggageAllowanceBags?: number;
 
   @Prop({ required: true, min: 0, default: 0 })
   extraBaggagePrice: number;
@@ -92,6 +96,9 @@ export class Flight {
     default: FlightStatus.SCHEDULED,
   })
   status: FlightStatus;
+
+  @Prop({ default: false })
+  hasBooking?: boolean;
 
   @Prop({
     type: [CabinInventory],

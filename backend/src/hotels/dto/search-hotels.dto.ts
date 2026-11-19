@@ -86,16 +86,23 @@ export class SearchHotelsDto {
   @Min(1)
   page = 1;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @ApiPropertyOptional({ default: 10, deprecated: true, description: 'Page size is fixed at 10' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  limit = 20;
+  limit = 10;
 }
 
 export class HotelAvailabilityQueryDto {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
   @ApiProperty({ example: '2026-12-01', format: 'date' })
   @IsDateString()
   checkIn: string;

@@ -1,3 +1,4 @@
+import { ModeratedContentStore } from './moderated-content.store';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module';
@@ -26,7 +27,7 @@ import { Tag, TagSchema } from './schemas/tag.schema';
     ]),
   ],
   controllers: [BlogController],
-  providers: [BlogService, CommentsService, ReportsService, OptionalJwtAuthGuard],
-  exports: [BlogService, CommentsService, ReportsService, MongooseModule],
+  providers: [BlogService, CommentsService, ReportsService, ModeratedContentStore, OptionalJwtAuthGuard],
+  exports: [BlogService, CommentsService, ReportsService, ModeratedContentStore, MongooseModule],
 })
 export class BlogModule {}

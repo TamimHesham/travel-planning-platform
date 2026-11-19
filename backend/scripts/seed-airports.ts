@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import dns from 'node:dns';
+import 'dotenv/config';
 
 import mongoose from 'mongoose';
 
@@ -12,8 +10,6 @@ import {
   Airport,
   AirportSchema,
 } from '../src/reference-data/schemas/airport.schema';
-
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const officialAirportRows: OfficialAirportDatasetRow[] = [
   {
@@ -74,35 +70,32 @@ const officialAirportRows: OfficialAirportDatasetRow[] = [
   },
 ];
 
-function loadMongoUri(): string {
-  const envPath = resolve(process.cwd(), '.env');
-  const env = readFileSync(envPath, 'utf8');
-  const line = env
-    .split(/\r?\n/)
-    .find((entry) => entry.trim().startsWith('MONGODB_URI='));
-
-  const uri = line?.slice('MONGODB_URI='.length).trim();
-  if (!uri) {
-    throw new Error('MONGODB_URI is missing from backend/.env');
-  }
-
-  return uri;
-}
-
 async function seedAirports() {
-  const uri = loadMongoUri();
+  const airports = officialAirportRows.map(mapOfficialAirportRow);
+  if (!process.argv.includes('--execute')) {
+    console.log(`DRY RUN: Validated ${airports.length} airports. No database changes.`);
+    return;
+  }
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('MONGODB_URI is required');
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
 
   const airportModel =
     mongoose.models[Airport.name] ??
     mongoose.model(Airport.name, AirportSchema);
 
-  for (const row of officialAirportRows) {
-    const airport = mapOfficialAirportRow(row);
+  await airportModel.init();
+  for (const airport of airports) {
+    const existing = await airportModel.findOne({ iataCode: airport.iataCode }).lean();
+    if (existing && (Object.keys(airport) as (keyof typeof airport)[]).some((key) => existing[key] !== airport[key])) {
+      throw new Error(`Existing airport ${airport.iataCode} differs from the dataset`);
+    }
+  }
+  for (const airport of airports) {
     await airportModel.updateOne(
-      { iataCode: airport.iataCode },
-      { $set: airport },
-      { upsert: true },
+      airport,
+      { $setOnInsert: airport },
+      { upsert: true, timestamps: false },
     );
   }
 
@@ -112,6 +105,6 @@ async function seedAirports() {
 
 seedAirports().catch(async (error: unknown) => {
   await mongoose.disconnect();
-  console.error('Airport seeding failed:', error);
+  console.error(error instanceof Error && (error.message === 'MONGODB_URI is required' || error.message.startsWith('Existing airport ')) ? error.message : 'Airport seeding failed');
   process.exitCode = 1;
 });

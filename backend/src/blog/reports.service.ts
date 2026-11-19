@@ -6,11 +6,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { BlogService, paginate } from './blog.service';
-import { CommentsService } from './comments.service';
+import type { ClientSession } from 'mongoose';
+import { ModeratedContentStore } from './moderated-content.store';
+import { paginate } from './blog.service';
 import { CreateReportDto, QueryReportsDto, ReportAction } from './dto/report.dto';
-import { Comment, CommentDocument } from './schemas/comment.schema';
-import { Post, PostDocument } from './schemas/post.schema';
 import {
   Report,
   ReportDocument,
@@ -22,19 +21,13 @@ import {
 export class ReportsService {
   constructor(
     @InjectModel(Report.name) private readonly reportModel: Model<ReportDocument>,
-    @InjectModel(Post.name) private readonly postModel: Model<PostDocument>,
-    @InjectModel(Comment.name) private readonly commentModel: Model<CommentDocument>,
-    private readonly blogService: BlogService,
-    private readonly commentsService: CommentsService,
+    private readonly content: ModeratedContentStore,
   ) {}
 
   async create(userId: string, dto: CreateReportDto) {
-    const target: any =
-      dto.targetType === ReportTargetType.POST
-        ? await this.postModel.findById(dto.targetId).select('author')
-        : await this.commentModel.findById(dto.targetId).select('author');
+    const target = await this.content.find(dto.targetType, dto.targetId, true);
     if (!target) throw new NotFoundException(`${dto.targetType} not found`);
-    if (String(target.author) === userId) {
+    if (target.authorId === userId) {
       throw new BadRequestException('You cannot report your own content');
     }
     try {
@@ -60,7 +53,7 @@ export class ReportsService {
     const [data, total] = await Promise.all([
       this.reportModel
         .find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .populate('reporter', 'name firstName lastName username'),
@@ -75,29 +68,29 @@ export class ReportsService {
     return report;
   }
 
-  async resolve(id: string, adminId: string, action: ReportAction) {
-    const report = await this.findOne(id);
-    if (report.status !== ReportStatus.PENDING) {
-      throw new ConflictException('Report was already resolved');
-    }
-    const targetId = String(report.targetId);
-    const isPost = report.targetType === ReportTargetType.POST;
+  findContent(type: ReportTargetType, id: string) {
+    return this.content.find(type, id);
+  }
 
-    if (action === ReportAction.HIDE) {
-      if (isPost) await this.blogService.adminHidePost(targetId);
-      else await this.commentsService.adminHide(targetId);
-      report.status = ReportStatus.HIDDEN;
-    } else if (action === ReportAction.DELETE) {
-      if (isPost) await this.blogService.adminDeletePost(targetId);
-      else await this.commentsService.adminDelete(targetId);
-      report.status = ReportStatus.DELETED;
-    } else {
-      report.status = ReportStatus.DISMISSED;
-    }
+  async moderate(type: ReportTargetType, id: string, hide: boolean, session: ClientSession) {
+    await this.content.moderate(type, id, hide, session);
+  }
 
-    report.resolvedBy = new Types.ObjectId(adminId);
-    report.resolvedAt = new Date();
-    await report.save();
-    return report;
+  transaction<T>(work: (session: ClientSession) => Promise<T>) {
+    return this.reportModel.db.transaction(work);
+  }
+
+  async resolve(id: string, adminId: string, action: ReportAction, session: ClientSession) {
+    const status = {
+      [ReportAction.DISMISS]: ReportStatus.DISMISSED,
+      [ReportAction.HIDE]: ReportStatus.HIDDEN,
+      [ReportAction.DELETE]: ReportStatus.DELETED,
+    }[action];
+    const result = await this.reportModel.updateOne(
+      { _id: id, status: ReportStatus.PENDING },
+      { $set: { status, resolvedBy: new Types.ObjectId(adminId), resolvedAt: new Date() } },
+      { session },
+    );
+    if (!result.matchedCount) throw new ConflictException('Report is already resolved');
   }
 }

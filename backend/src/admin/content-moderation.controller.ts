@@ -18,7 +18,6 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -50,13 +49,7 @@ type AdminRequest = Request & { user: { userId: string } };
 export class ContentModerationController {
   constructor(private readonly moderation: ContentModerationService) {}
   @Get('reports')
-  @ApiOperation({
-    summary: 'List open post/comment reports (GEN-10)',
-    description:
-      'Read-only Member 7 listing, pending mapped to open. Fixed pages of 10, createdAt descending. ' +
-      'Owner supplies no ID tie-break; equal timestamps may reorder across pages. Review/itinerary filters return 503. ' +
-      'No content bodies, media URLs or reporter profiles are included.',
-  })
+  @ApiOperation({ summary: 'List open reports for all supported content (GEN-10)' })
   @ApiOkResponse({ type: OpenReportPageDto })
   @ApiBadRequestResponse({
     description:
@@ -66,20 +59,13 @@ export class ContentModerationController {
     description:
       'Report owner failure or malformed projection; private details are redacted',
   })
-  @ApiServiceUnavailableResponse({
-    description: 'Requested report type or report dependency unavailable',
-  })
   list(@Req() request: AdminRequest, @Query() query: ListOpenReportsDto) {
     return this.moderation.listReports(request.user.userId, query);
   }
 
   @Patch('reports/:reportId/resolve')
-  @ApiOperation({
-    summary:
-      'Report resolution blocked pending atomic owner/audit contract (GEN-10)',
-    description:
-      'Valid dismiss/hide/delete requests return 503 without mutations or audit success. Owner resolve has no shared session/CAS API.',
-  })
+  @ApiOperation({ summary: 'Resolve a report by dismissing, hiding or deleting (GEN-10)' })
+  @ApiOkResponse({ description: 'Report resolved and action audited' })
   @ApiBadRequestResponse({
     description: 'Invalid report ID, decision or extra body field',
   })
@@ -87,10 +73,6 @@ export class ContentModerationController {
   @ApiConflictResponse({ description: 'Report already resolved' })
   @ApiBadGatewayResponse({
     description: 'Report owner read failed or returned an invalid projection',
-  })
-  @ApiServiceUnavailableResponse({
-    description:
-      'Atomic report/content/audit operation unavailable; no mutation executed',
   })
   resolve(
     @Req() request: AdminRequest,
@@ -104,23 +86,16 @@ export class ContentModerationController {
   }
 
   @Patch('content/:contentType/:contentId')
-  @ApiOperation({
-    summary:
-      'Direct content moderation blocked pending owner interfaces (GEN-10)',
-    description:
-      'All post/comment/review/itinerary hide/delete operations are currently blocked with 503. ' +
-      'No content access, writes or audit success; no ownership or visibility bypass.',
-  })
+  @ApiOperation({ summary: 'Hide or delete content and record the action (GEN-10)' })
+  @ApiOkResponse({ description: 'Content moderated and action audited' })
+  @ApiNotFoundResponse({ description: 'Content not found' })
+  @ApiConflictResponse({ description: 'Content already hidden' })
   @ApiBadRequestResponse({
     description: 'Invalid content type/ID, decision or extra body field',
   })
   @ApiBadGatewayResponse({
     description:
       'Administrator account read dependency failed; private details redacted',
-  })
-  @ApiServiceUnavailableResponse({
-    description:
-      'Safe administrator content lookup/mutation and audit coordination unavailable',
   })
   direct(
     @Req() request: AdminRequest,

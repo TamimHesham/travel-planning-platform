@@ -2,6 +2,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
+  IsMongoId,
   IsNumber,
   IsString,
   IsNotEmpty,
@@ -14,6 +15,10 @@ import {
 import { BudgetCategory } from '../schemas/itinerary.schema';
 
 export class CreateBudgetEntryDto {
+  @ApiProperty()
+  @IsMongoId()
+  dayId: string;
+
   @ApiProperty({
     enum: BudgetCategory,
     example: BudgetCategory.FOOD,

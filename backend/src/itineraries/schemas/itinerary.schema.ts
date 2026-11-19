@@ -46,6 +46,12 @@ export class ItineraryActivity {
   @Prop({ trim: true })
   startTime?: string;
 
+  @Prop({ type: Number, min: 0 })
+  cost?: number;
+
+  @Prop({ type: String, uppercase: true })
+  currency?: string;
+
   @Prop({
     type: [ActivityImageSchema],
     default: [],
@@ -70,6 +76,12 @@ export class ItineraryDay {
 
   @Prop({ required: true, trim: true })
   city: string;
+
+  @Prop({ type: String })
+  cityId?: string;
+
+  @Prop({ type: String })
+  notes?: string;
 
   @Prop({ type: Date, required: true })
   date: Date;
@@ -113,6 +125,9 @@ export enum TransportMode {
 
 @Schema({ _id: true })
 export class TransportCost {
+  @Prop({ type: Types.ObjectId })
+  dayId?: Types.ObjectId;
+
   _id?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -152,6 +167,9 @@ export const TransportCostSchema =
 
 @Schema({ _id: true })
 export class BudgetEntry {
+  @Prop({ type: Types.ObjectId })
+  dayId?: Types.ObjectId;
+
   _id?: Types.ObjectId;
 
   @Prop({
@@ -187,7 +205,7 @@ export const BudgetEntrySchema =
 
 export type ItineraryDocument = HydratedDocument<Itinerary>;
 
-@Schema({ timestamps: true })
+@Schema({ timestamps: true, optimisticConcurrency: true })
 export class Itinerary {
   @Prop({
     type: MongooseSchema.Types.ObjectId,
@@ -203,11 +221,20 @@ export class Itinerary {
   @Prop({ required: true, trim: true })
   country: string;
 
+  @Prop({ type: [String], default: [] })
+  countries?: string[];
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  originalAuthorId?: Types.ObjectId;
+
   @Prop({ type: Date, required: true })
   startDate: Date;
 
   @Prop({ type: Boolean, default: false })
   isPublic: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  isHidden: boolean;
 
   @Prop({
     type: [ItineraryDaySchema],

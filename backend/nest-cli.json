@@ -12,6 +12,9 @@
           "introspectComments": true
         }
       }
+    ],
+    "assets": [
+      "reference-data/data/*.json"
     ]
   }
 }

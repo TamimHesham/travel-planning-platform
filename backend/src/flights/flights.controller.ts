@@ -2,6 +2,9 @@ import {
   Body,
   Controller,
   Delete,
+  DefaultValuePipe,
+  Header,
+  ParseIntPipe,
   ForbiddenException,
   Get,
   Param,
@@ -48,14 +51,17 @@ export class FlightsController {
   @Get('reports/bookings')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
-  getBookingReport(@Req() request: AuthenticatedRequest) {
+  getBookingReport(
+    @Req() request: AuthenticatedRequest,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+  ) {
     if (!request.user.airlineId) {
       throw new ForbiddenException(
         'Moderator is not assigned to an airline',
       );
     }
 
-    return this.flightsService.getBookingReport(request.user.airlineId);
+    return this.flightsService.getBookingReport(request.user.airlineId, page);
   }
 
   @Get('reports/bookings.csv')
@@ -71,6 +77,31 @@ export class FlightsController {
     }
 
     return this.flightsService.getBookingReportCsv(request.user.airlineId);
+  }
+
+  @Get(':flightId/passengers')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  getFlightPassengers(
+    @Param('flightId') flightId: string,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user.airlineId) throw new ForbiddenException('Moderator is not assigned to an airline');
+    return this.flightsService.getFlightPassengerReport(flightId, request.user.airlineId, page);
+  }
+
+  @Get(':flightId/passengers.csv')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="passengers.csv"')
+  getFlightPassengersCsv(
+    @Param('flightId') flightId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user.airlineId) throw new ForbiddenException('Moderator is not assigned to an airline');
+    return this.flightsService.getFlightPassengerCsv(flightId, request.user.airlineId);
   }
 
   @Get(':flightId')

@@ -300,17 +300,15 @@ export class ContentModerationService {
       null,
     );
   }
-  async resolveReport(actorId: unknown, input: unknown): Promise<never> {
-    await this.prepareReportResolution(actorId, input);
-    return this.persistenceBlocked();
+  async resolveReport(actorId: unknown, input: unknown) {
+    const plan = await this.prepareReportResolution(actorId, input);
+    await this.reader.apply(plan);
+    return { reportId: plan.reportId, decision: plan.decision };
   }
-  async moderateContent(actorId: unknown, input: unknown): Promise<never> {
-    await this.prepareDirectAction(actorId, input);
-    return this.persistenceBlocked();
-  }
-  private persistenceBlocked(): never {
-    throw new ServiceUnavailableException(
-      'GEN-10 report/content persistence, owner visibility enforcement and coordinated audit recording are blocked pending owner interfaces',
-    );
+
+  async moderateContent(actorId: unknown, input: unknown) {
+    const plan = await this.prepareDirectAction(actorId, input);
+    await this.reader.apply(plan);
+    return { contentType: plan.contentType, contentId: plan.contentId, decision: plan.decision };
   }
 }

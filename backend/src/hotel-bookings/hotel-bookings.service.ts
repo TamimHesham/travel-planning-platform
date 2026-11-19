@@ -1,3 +1,6 @@
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
+import { platformCurrency, requirePlatformCurrency } from '../common/platform-currency';
 import {
   BadRequestException,
   ConflictException,
@@ -64,6 +67,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     @InjectModel(HotelRoomNightClaim.name) private readonly claimModel: Model<HotelRoomNightClaim>,
     @InjectModel(Availability.name) private readonly availabilityModel: Model<Availability>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -202,7 +206,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         const rooms = await Promise.all(dto.roomAllocations.map((allocation) => this.roomById(allocation.roomId, dto.hotelId, session)));
         const allocations: RecordValue[] = [];
         const snapshots: RecordValue[] = [];
-        let currency = '';
+        const currency = platformCurrency();
         let totalPrice = 0;
 
         for (let index = 0; index < rooms.length; index++) {
@@ -213,10 +217,8 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           if (allocation.adults + allocation.childAges.length > occupancy) throw new BadRequestException(`Guests exceed the occupancy of room ${allocation.roomId}`);
           if (await this.isRoomBlocked(room, nights, session)) throw new ConflictException(`Room ${allocation.roomId} is blocked for part of the selected stay`);
           const roomPrice = Number(room.pricePerNight ?? room.nightlyPrice ?? room.price);
-          const roomCurrency = String(room.currency ?? hotel.currency ?? process.env.PLATFORM_CURRENCY ?? 'USD').toUpperCase();
-          if (!Number.isFinite(roomPrice) || roomPrice <= 0 || !roomCurrency) throw new ConflictException('Room price or currency is not configured');
-          if (currency && currency !== roomCurrency) throw new ConflictException('A reservation must use one platform currency');
-          currency = roomCurrency;
+          requirePlatformCurrency(String(room.currency ?? hotel.currency ?? currency));
+          if (!Number.isFinite(roomPrice) || roomPrice <= 0) throw new ConflictException('Room price is not configured');
           const subtotal = roomPrice * nights.length;
           totalPrice += subtotal;
           allocations.push({ roomId: roomIds[index], adults: allocation.adults, childAges: allocation.childAges });
@@ -334,22 +336,23 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     } finally { await session.endSession(); }
   }
 
-  async expireHolds() {
-    const stale = await this.bookingModel.find({ status: HotelBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } }).select('_id').lean().exec();
+  async expireHolds(userId?: string) {
+    const stale = await this.bookingModel.find({ ...(userId ? { userId: validObjectId(userId) } : {}), status: HotelBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } }).select('_id').lean().exec();
     const expiredReservationIds: string[] = [];
     for (const item of stale) {
       const session = await this.connection.startSession();
       try {
-        await session.withTransaction(async () => {
+        const expiredId = await session.withTransaction(async () => {
           const expired = await this.bookingModel.findOneAndUpdate(
             { _id: item._id, status: HotelBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } },
             { $set: { status: HotelBookingStatus.EXPIRED, holdExpiresAt: null } }, { new: true, session },
           ).select('_id').lean().exec();
           if (expired) {
             await this.claimModel.deleteMany({ bookingId: expired._id }, { session });
-            expiredReservationIds.push(String(expired._id));
+            return String(expired._id);
           }
         });
+        if (expiredId) expiredReservationIds.push(expiredId);
       } finally { await session.endSession(); }
     }
     return { expiredReservationIds };
@@ -364,8 +367,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async refreshUserBookings(userId: string) {
-    const id = validObjectId(userId);
-    await this.bookingModel.updateMany({ userId: id, status: HotelBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } }, { $set: { status: HotelBookingStatus.EXPIRED, holdExpiresAt: null } });
+    await this.expireHolds(userId);
     await this.completeDepartedStays();
   }
 
@@ -428,6 +430,12 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
         booking.cancellationReason = 'user_cancelled';
         await booking.save({ session });
         await this.claimModel.deleteMany({ bookingId: booking._id }, { session });
+        await this.notifications.create(
+          userId, NotificationType.BOOKING_CANCELLED, 'Hotel reservation cancelled',
+          `Your hotel reservation ${booking.bookingReference} was cancelled.`,
+          { bookingId: booking._id, bookingReference: booking.bookingReference },
+          session,
+        );
         result = {
           booking: booking.toObject(),
           refundAmount: booking.refundAmount,

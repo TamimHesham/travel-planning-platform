@@ -1,7 +1,11 @@
 
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
+  IsOptional,
+  IsArray,
+  ArrayNotEmpty,
+  ArrayUnique,
   IsNotEmpty,
   IsDateString,
   MaxLength,
@@ -9,7 +13,7 @@ import {
 
 export class CreateItineraryDto {
   @ApiProperty({
-    example: 'Italy Vacation',
+    example: 'Cairo and Paris',
     description: 'Name of the itinerary',
   })
   @IsString()
@@ -17,13 +21,23 @@ export class CreateItineraryDto {
   @MaxLength(100)
   title: string;
 
-  @ApiProperty({
-    example: 'Italy',
+  @ApiPropertyOptional({
+    example: 'Egypt',
     description: 'Destination country',
   })
   @IsString()
   @IsNotEmpty()
-  country: string;
+  @IsOptional()
+  country?: string;
+
+  @ApiPropertyOptional({ example: ['EG', 'FR'], type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  countries?: string[];
 
   @ApiProperty({
     example: '2026-12-10',

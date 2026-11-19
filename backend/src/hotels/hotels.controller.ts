@@ -1,7 +1,11 @@
+import { CurrentContentViewer, OptionalJwtAuthGuard } from '../blog/auth-bridge';
+import type { ContentViewer } from '../blog/auth-bridge';
 import {
   Body,
   Controller,
   Delete,
+  DefaultValuePipe,
+  ParseIntPipe,
   Get,
   Param,
   Patch,
@@ -30,7 +34,6 @@ import { CreateHotelReviewDto } from './dto/create-hotel-review.dto';
 import { SetBookablePeriodsDto } from './dto/set-bookable-periods.dto';
 import { CreateHotelDto } from './dto/create-hotel.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
-import { HotelReservationsQueryDto } from './dto/hotel-reservations-query.dto';
 import { HotelReviewsQueryDto } from './dto/hotel-reviews-query.dto';
 import { HotelRoomStatusQueryDto } from './dto/hotel-room-status-query.dto';
 import {
@@ -65,8 +68,11 @@ export class HotelsController {
   @UseGuards(HotelsAuthGuard)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'List hotels assigned to the signed-in moderator' })
-  listAssignedHotels(@Req() request: HotelAuthenticatedRequest) {
-    return this.hotelsService.listAssignedHotels(request.user);
+  listAssignedHotels(
+    @Req() request: HotelAuthenticatedRequest,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+  ) {
+    return this.hotelsService.listAssignedHotels(request.user, page);
   }
 
   @Get('media/:filename')
@@ -132,34 +138,17 @@ export class HotelsController {
     return this.hotelsService.getRoomStatus(hotelId, query, request.user);
   }
 
-  @Get(':hotelId/reservations')
-  @UseGuards(HotelsAuthGuard)
-  @ApiCookieAuth('access_token')
-  @ApiQuery({ name: 'page', required: false, minimum: 1, default: 1 })
-  @ApiOperation({
-    summary: 'List reservations for a hotel assigned to the signed-in user',
-  })
-  listHotelReservations(
-    @Param('hotelId') hotelId: string,
-    @Query() query: HotelReservationsQueryDto,
-    @Req() request: HotelAuthenticatedRequest,
-  ) {
-    return this.hotelsService.listHotelReservations(
-      hotelId,
-      query,
-      request.user,
-    );
-  }
-
   @Get(':hotelId/reviews')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({
     summary: "List a hotel's ratings and reviews, newest first",
   })
   getHotelReviews(
     @Param('hotelId') hotelId: string,
     @Query() query: HotelReviewsQueryDto,
+    @CurrentContentViewer() viewer?: ContentViewer,
   ) {
-    return this.hotelsService.getHotelReviews(hotelId, query);
+    return this.hotelsService.getHotelReviews(hotelId, query, viewer);
   }
 
   @Post(':hotelId/reviews')

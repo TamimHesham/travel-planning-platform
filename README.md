@@ -37,7 +37,7 @@ cd travel-planning-platform
 
 ```bash
 cd backend
-npm install
+npm ci
 ```
 
 ### 3. Configure environment variables
@@ -46,13 +46,73 @@ Copy `backend/.env.example` to `backend/.env`.
 
 Replace the placeholder values with the development configuration shared securely by the team.
 
-### 4. Run the backend
+### 4. Build and seed the test database
+
+Use a dedicated MongoDB Atlas test database. The backend uses MongoDB
+transactions for inventory and moderation. Configure `MONGODB_URI`,
+`JWT_SECRET`, `PLATFORM_CURRENCY`, and the setup credentials
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` in the development environment.
+Use Stripe test-mode credentials in `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`, and set `FXRATES_API_KEY` for currency conversion.
+
+```bash
+npm run build
+npm run seed:reference
+npm run seed:airports
+CONFIRM_REFERENCE_SEED=YES npm run seed:reference -- --execute
+npm run seed:airports -- --execute
+npm run seed:admin
+```
+
+The first reference and airport commands validate the packaged datasets and
+preview their row counts. The execution commands insert missing reference records
+and reject conflicting records. The Nest build includes the reference JSON.
+Countries and cities retain their official IDs. Supported currencies come from
+country records. The platform currency applies to booking prices, payments, and
+refunds. FX conversion applies to itinerary budgets.
+
+### 5. Run the backend
 
 ```bash
 npm run start:dev
 ```
 
-The backend will run on port 3000 by default.
+The backend runs on port 3000 by default. Open Swagger at
+`http://localhost:3000/api/docs` or fetch the OpenAPI document at
+`http://localhost:3000/api/docs-json`.
+
+### Milestone 1 demonstration
+
+1. Call `POST /api/auth/login` in Swagger, then verify the session with
+   `GET /api/auth/me`. The browser sends the HTTP-only session cookies on
+   subsequent requests.
+2. Test `GET /api/itineraries/public/{id}` as a guest and the owner itinerary
+   detail as the itinerary owner. Inspect hotel reservations as an
+   administrator and as the assigned hotel moderator.
+3. Use `POST /api/reports` to report a post, comment, hotel review, or itinerary.
+   Use `GET /api/admin/reports`, then resolve a report with
+   `PATCH /api/admin/reports/{reportId}/resolve`. Direct hide and delete use
+   `PATCH /api/admin/content/{contentType}/{contentId}`. Verify the change
+   in the audit log and check visibility as a guest and as the content author.
+4. Create a test booking, accept the provider policies, and create its
+   PaymentIntent in Swagger. Complete the payment with Stripe Elements and
+   deliver the signed test webhook to the backend. Confirm the booking and
+   notification, then demonstrate cancellation and the refund status.
+5. Demonstrate per-flight passenger JSON and CSV, itinerary city groups,
+   the budget exchange-rate date, and multipart activity image and airline
+   logo uploads.
+
+Use `page` to browse 10-item pages on search and listing endpoints. Passenger
+CSV exports the full scoped list. Itinerary day budgets reference `dayId`;
+itinerary hotel search uses the group’s `firstDayId` and derives its stay dates.
+
+```bash
+npm test -- --runInBand
+```
+
+Atlas transactions and seeded data, Stripe webhooks and refunds, FXRatesAPI
+retrieval and fallback, and the authenticated Swagger walkthrough require the
+configured test environment.
 
 ## Git Workflow
 
@@ -86,7 +146,7 @@ Never commit `.env` files, API keys, passwords, or database credentials.
 
 ### Run locally
 From backend:
-- Install dependencies: npm install
+- Install dependencies: npm ci
 - Configure backend/.env using backend/.env.example.
 - Required variables: MONGODB_URI, JWT_SECRET.
 - Admin seed additionally requires ADMIN_EMAIL and ADMIN_PASSWORD.
@@ -131,31 +191,7 @@ Manual API checks passed for:
 - Suspension, reactivation and password-reset audit records
 - Hotel moderator creation, assignment and temporary-password flow
 
-### Remaining integration work
-- Validate provider existence against hotel/airline models.
-- Enforce booking and itinerary ownership/provider scope.
-- Block account deactivation for upcoming Confirmed bookings.
-- Apply deactivated-account content visibility and attribution rules.
-- Implement provider deactivation/reactivation and notifications.
-- Replace the admin bookings placeholder with real data and filters.
-- Connect other modules' administrative actions to audit logging.
-- Replace the four-currency allowlist with official reference currencies.
-- Implement frontend login redirects and role navigation in Milestone 2.
+### Verification notes
 
-Audit transaction rollback still requires explicit failure-path verification.
-Email-based recovery is optional and is not complete.
-
-## Task 8 integration checkpoint
-
-Existing admin endpoints remain active. Task 8 planning services are retained;
-their blocked operations and booking/moderation adapters still need integration.
-The pending moderator DTO is separate from the live moderator API contract.
-
-Task 8 offline tests use their dedicated Jest configs under:
-- src/reference-data/jest.config.cjs
-- src/audit-logs/jest.config.cjs
-- src/admin/jest.config.cjs
-
-All 464 selected tests passed. Production startup, live database workflows
-and historical audit filtering across both storage formats remain to verify.
-Reference-data seeding was not executed during conflict resolution.
+Run the full backend suite and the live demonstration before release.
+The frontend and email-based account recovery are deferred.

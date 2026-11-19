@@ -1,3 +1,5 @@
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../common/image-upload';
 
 import {
   Body,
@@ -8,10 +10,14 @@ import {
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
 
 import {
   ApiCookieAuth,
+  ApiConsumes,
+  ApiBody,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
@@ -21,7 +27,6 @@ import type { Request } from 'express';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryAuthGuard } from './guards/itinerary-auth.guard';
 import { UpdateActivityDto } from './dto/update-activity.dto';
-import { CreateActivityImageDto } from './dto/create-activity-image.dto';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -86,11 +91,14 @@ export class ActivitiesController {
   }
 
   @Post(':id/images')
-  @ApiOperation({ summary: 'Add image to activity' })
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiOperation({ summary: 'Upload a JPG or PNG activity image (ITN-12, GEN-08)' })
   async addImage(
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,
-    @Body() dto: CreateActivityImageDto,
+    @UploadedFile() file: Express.Multer.File,
   ) {
     const ownerId = req.user.userId;
 
@@ -105,7 +113,7 @@ export class ActivitiesController {
       context.dayId,
       id,
       ownerId,
-      dto,
+      file,
     );
   }
 

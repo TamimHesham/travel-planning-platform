@@ -1,12 +1,16 @@
+import { requirePlatformCurrency } from '../common/platform-currency';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Error as MongooseError, Model, Types } from 'mongoose';
 
 import {
   Airline,
@@ -51,7 +55,25 @@ type FlightSearchResponse = {
 };
 
 @Injectable()
-export class FlightsService {
+export class FlightsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(FlightsService.name);
+  private departureSweep?: NodeJS.Timeout;
+
+  onModuleInit() {
+    const markDeparted = () => {
+      void this.flightModel.updateMany(
+        { status: FlightStatus.SCHEDULED, departureAtUtc: { $lte: new Date() } },
+        { $set: { status: FlightStatus.DEPARTED } },
+      ).catch(() => this.logger.warn('Could not update departed flights'));
+    };
+    this.departureSweep = setInterval(markDeparted, 30_000);
+    this.departureSweep.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.departureSweep) clearInterval(this.departureSweep);
+  }
+
   constructor(
     @InjectModel(Airline.name)
     private readonly airlineModel: Model<AirlineDocument>,
@@ -197,11 +219,11 @@ export class FlightsService {
 
     if (
       searchDto.returnDate &&
-      searchDto.returnDate.slice(0, 10) <=
+      searchDto.returnDate.slice(0, 10) <
         searchDto.departureDate.slice(0, 10)
     ) {
       throw new BadRequestException(
-        'Return date must be after departure date',
+        'Return date cannot be before departure date',
       );
     }
 
@@ -257,6 +279,7 @@ export class FlightsService {
         departureAirportId: departureAirport._id,
         arrivalAirportId: arrivalAirport._id,
         departureLocalDate,
+        departureAtUtc: { $gt: new Date() },
         status: FlightStatus.SCHEDULED,
       })
       .sort({ departureAtUtc: 1 })
@@ -353,8 +376,10 @@ export class FlightsService {
       );
     });
 
+    const start = ((searchDto.page ?? 1) - 1) * 10;
+    const outboundPage = outbound.slice(start, start + 10);
     if (searchDto.tripType === TripType.ONE_WAY) {
-      return outbound;
+      return outboundPage;
     }
 
     const inbound = await this.search({
@@ -374,7 +399,7 @@ export class FlightsService {
 
     return {
       tripType: TripType.ROUND_TRIP,
-      outbound,
+      outbound: outboundPage,
       inbound,
     };
   }
@@ -460,6 +485,7 @@ export class FlightsService {
           price: cabin.price,
           currency: cabin.currency,
           freeBaggageAllowanceKg: cabin.freeBaggageAllowanceKg,
+          freeBaggageAllowanceBags: cabin.freeBaggageAllowanceBags ?? 0,
           extraBaggagePrice: cabin.extraBaggagePrice,
           maxExtraBagsPerPassenger:
             cabin.maxExtraBagsPerPassenger,
@@ -473,7 +499,7 @@ export class FlightsService {
     };
   }
 
-  async getBookingReport(airlineId: string) {
+  async getBookingReport(airlineId: string, page = 1) {
     if (!Types.ObjectId.isValid(airlineId)) {
       throw new BadRequestException('Invalid airline ID');
     }
@@ -483,7 +509,9 @@ export class FlightsService {
       .sort({ departureAtUtc: -1 })
       .lean()
       .exec();
-    const reports = await Promise.all(flights.map(async (flight) => ({
+    if (!Number.isSafeInteger(page) || page < 1) throw new BadRequestException('Invalid page');
+    const start = (page - 1) * 10;
+    const reports = await Promise.all(flights.slice(start, start + 10).map(async (flight) => ({
       flight: {
         id: flight._id,
         flightNumber: flight.flightNumber,
@@ -492,7 +520,7 @@ export class FlightsService {
       },
       ...(await this.flightBookingsService.listForFlight(flight._id.toString())),
     })));
-    return { airlineId, flights: reports };
+    return { airlineId, flights: reports, page, pageSize: 10, total: flights.length };
   }
 
   async getBookingReportCsv(airlineId: string) {
@@ -521,6 +549,7 @@ export class FlightsService {
       flightId,
       moderatorAirlineId,
     );
+    this.requireScheduled(flight);
     const hasDepartureTime =
       updateFlightDto.departureLocalDateTime !== undefined;
     const hasArrivalTime =
@@ -539,13 +568,8 @@ export class FlightsService {
       );
     }
 
-    if (
-      (hasDepartureTime && !hasDepartureAirport) ||
-      (hasDepartureAirport && !hasDepartureTime)
-    ) {
-      throw new BadRequestException(
-        'Airport codes and local schedule times must be provided together',
-      );
+    if (hasDepartureAirport && !hasDepartureTime) {
+      throw new BadRequestException('New airports require their local schedule times');
     }
 
     if (updateFlightDto.flightNumber !== undefined) {
@@ -554,15 +578,18 @@ export class FlightsService {
         .toUpperCase();
     }
 
-    if (hasDepartureTime && hasDepartureAirport) {
-      const departureAirport =
-        await this.referenceDataService.findAirportByIataCode(
-          updateFlightDto.departureAirportCode!,
-        );
-      const arrivalAirport =
-        await this.referenceDataService.findAirportByIataCode(
-          updateFlightDto.arrivalAirportCode!,
-        );
+    if (hasDepartureTime) {
+      const [departureAirport, arrivalAirport] = await Promise.all(
+        hasDepartureAirport
+          ? [
+              this.referenceDataService.findAirportByIataCode(updateFlightDto.departureAirportCode!),
+              this.referenceDataService.findAirportByIataCode(updateFlightDto.arrivalAirportCode!),
+            ]
+          : [
+              this.airportModel.findById(flight.departureAirportId).exec(),
+              this.airportModel.findById(flight.arrivalAirportId).exec(),
+            ],
+      );
 
       if (!departureAirport) {
         throw new NotFoundException('Departure airport not found');
@@ -602,6 +629,16 @@ export class FlightsService {
         );
       }
 
+      const airportChanged =
+        String(flight.departureAirportId) !== String(departureAirport._id) ||
+        String(flight.arrivalAirportId) !== String(arrivalAirport._id);
+      if (airportChanged) {
+        if (flight.hasBooking || await this.flightBookingsService.hasBooking(String(flight._id))) {
+          throw new ConflictException('Airports cannot change after a booking has been made');
+        }
+        flight.$where = { ...flight.$where, hasBooking: { $ne: true } };
+      }
+
       flight.departureAirportId = departureAirport._id;
       flight.arrivalAirportId = arrivalAirport._id;
       flight.departureAtUtc = departureAtUtc;
@@ -612,7 +649,7 @@ export class FlightsService {
 
     try {
       const savedFlight = await flight.save();
-      if (hasDepartureTime && hasDepartureAirport) {
+      if (hasDepartureTime) {
         const scheduleChange =
           await this.flightBookingsService.handleFlightScheduleChange(
             flight._id.toString(),
@@ -644,6 +681,9 @@ export class FlightsService {
       }
       return savedFlight;
     } catch (error) {
+      if (error instanceof MongooseError.DocumentNotFoundError) {
+        throw new ConflictException('Flight changed while the schedule was being edited');
+      }
       if (
         typeof error === 'object' &&
         error !== null &&
@@ -667,43 +707,40 @@ export class FlightsService {
       flightId,
       moderatorAirlineId,
     );
+    this.requireScheduled(flight);
 
-    if (flight.status === FlightStatus.CANCELLED) {
-      throw new ConflictException(
-        'Flight is already cancelled',
-      );
-    }
-
-    flight.status = FlightStatus.CANCELLED;
-    const savedFlight = await flight.save();
-    const impact = await this.flightBookingsService.handleFlightCancellation(
-      flight._id.toString(),
+    const id = flight._id.toString();
+    await this.flightBookingsService.handleFlightCancellation(
+      id,
+      async (session) => {
+        const result = await this.flightModel.updateOne(
+          { _id: flight._id, status: FlightStatus.SCHEDULED, departureAtUtc: { $gt: new Date() } },
+          { $set: { status: FlightStatus.CANCELLED } },
+          { session },
+        );
+        if (!result.matchedCount) throw new ConflictException('Flight is no longer scheduled');
+      },
+      async (impact, session) => {
+        for (const notification of impact.notifications) {
+          const cancelled = notification.status === 'cancelled';
+          await this.notificationsService.create(
+            notification.userId,
+            cancelled ? NotificationType.BOOKING_CANCELLED : NotificationType.BOOKING_EXPIRED,
+            cancelled ? 'Your flight booking was cancelled' : 'Your flight booking hold expired',
+            `Flight ${flight.flightNumber} was cancelled by the airline.`,
+            {
+              bookingId: notification.bookingId,
+              bookingReference: notification.bookingReference,
+              flightId: id,
+              reason: notification.reason,
+            },
+            session,
+          );
+        }
+      },
     );
-    await Promise.all(impact.notifications.map((notification: {
-      userId: string;
-      bookingId: string;
-      bookingReference: string;
-      status: string;
-      reason: string;
-    }) =>
-      this.notificationsService.create(
-        notification.userId,
-        notification.status === 'cancelled'
-          ? NotificationType.BOOKING_CANCELLED
-          : NotificationType.BOOKING_EXPIRED,
-        notification.status === 'cancelled'
-          ? 'Your flight booking was cancelled'
-          : 'Your flight booking hold expired',
-        `Flight ${flight.flightNumber} was cancelled by the airline.`,
-        {
-          bookingId: notification.bookingId,
-          bookingReference: notification.bookingReference,
-          flightId: flight._id.toString(),
-          reason: notification.reason,
-        },
-      ),
-    ));
-    return savedFlight;
+    flight.status = FlightStatus.CANCELLED;
+    return flight;
   }
 
   async findCabins(flightId: string, moderatorAirlineId: string) {
@@ -723,6 +760,7 @@ export class FlightsService {
       flightId,
       moderatorAirlineId,
     );
+    this.requireScheduled(flight);
     const category = createCabinDto.category;
 
     if (flight.cabins.some((cabin) => cabin.category === category)) {
@@ -731,9 +769,10 @@ export class FlightsService {
       );
     }
 
+    this.requireBaggagePrice(createCabinDto.extraBaggagePrice, createCabinDto.maxExtraBagsPerPassenger);
     flight.cabins.push({
       ...createCabinDto,
-      currency: createCabinDto.currency.toUpperCase(),
+      currency: requirePlatformCurrency(createCabinDto.currency),
       maxExtraBaggageWeightKg:
         createCabinDto.freeBaggageAllowanceKg,
     });
@@ -751,6 +790,7 @@ export class FlightsService {
       flightId,
       moderatorAirlineId,
     );
+    this.requireScheduled(flight);
     const normalizedCategory = this.normalizeCabinCategory(category);
     const cabin = flight.cabins.find(
       (item) => item.category === normalizedCategory,
@@ -772,10 +812,14 @@ export class FlightsService {
       }
     }
 
+    this.requireBaggagePrice(
+      updateCabinDto.extraBaggagePrice ?? cabin.extraBaggagePrice,
+      updateCabinDto.maxExtraBagsPerPassenger ?? cabin.maxExtraBagsPerPassenger,
+    );
     Object.assign(cabin, {
       ...updateCabinDto,
       ...(updateCabinDto.currency && {
-        currency: updateCabinDto.currency.toUpperCase(),
+        currency: requirePlatformCurrency(updateCabinDto.currency),
       }),
       ...(updateCabinDto.freeBaggageAllowanceKg !== undefined && {
         maxExtraBaggageWeightKg:
@@ -795,6 +839,7 @@ export class FlightsService {
       flightId,
       moderatorAirlineId,
     );
+    this.requireScheduled(flight);
     const normalizedCategory = this.normalizeCabinCategory(category);
     const cabinIndex = flight.cabins.findIndex(
       (item) => item.category === normalizedCategory,
@@ -817,6 +862,29 @@ export class FlightsService {
     flight.cabins.splice(cabinIndex, 1);
     await flight.save();
     return { message: 'Cabin category removed' };
+  }
+
+  private requireBaggagePrice(price: number, maxBags: number) {
+    if (maxBags > 0 && price <= 0) {
+      throw new BadRequestException('Extra bags require a positive price per bag');
+    }
+  }
+
+  private requireScheduled(flight: FlightDocument) {
+    if (flight.status !== FlightStatus.SCHEDULED || flight.departureAtUtc <= new Date()) {
+      throw new ConflictException('Only scheduled flights can be changed');
+    }
+    flight.$where = { status: FlightStatus.SCHEDULED, departureAtUtc: { $gt: new Date() } };
+  }
+
+  async getFlightPassengerReport(flightId: string, airlineId: string, page: number) {
+    await this.findOwnedFlight(flightId, airlineId);
+    return this.flightBookingsService.listForFlight(flightId, page);
+  }
+
+  async getFlightPassengerCsv(flightId: string, airlineId: string) {
+    await this.findOwnedFlight(flightId, airlineId);
+    return this.flightBookingsService.exportPassengerCsv(flightId);
   }
 
   private async findOwnedFlight(

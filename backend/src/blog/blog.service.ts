@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { promises as fs } from 'fs';
-import type { Connection } from 'mongoose';
+import type { ClientSession, Connection } from 'mongoose';
 import { Model, Types } from 'mongoose';
 import { basename, join } from 'path';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -40,7 +40,7 @@ const SORTS: Record<PostSort, Record<string, 1 | -1>> = {
 
 export function paginate(query: PaginationDto) {
   const page = query.page ?? 1;
-  const limit = query.limit ?? 10;
+  const limit = 10;
   return { page, limit, skip: (page - 1) * limit };
 }
 
@@ -75,10 +75,21 @@ export class BlogService {
 
   async listPosts(query: QueryPostsDto) {
     const filter: Record<string, any> = this.publicFilter();
-    if (query.q) filter.$text = { $search: query.q };
+    const keyword = query.q?.trim();
+    if (keyword) {
+      const pattern = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const authorIds = await this.connection.collection('users').distinct('_id', {
+        status: { $ne: 'deleted' },
+        $or: [
+          { firstName: pattern }, { lastName: pattern }, { name: pattern }, { username: pattern },
+          { $expr: { $regexMatch: { input: { $concat: [{ $ifNull: ['$firstName', ''] }, ' ', { $ifNull: ['$lastName', ''] }] }, regex: pattern } } },
+        ],
+      });
+      filter.$or = [{ title: pattern }, { tags: pattern }, { author: { $in: authorIds } }];
+    }
     if (query.tag) filter.tags = query.tag.trim().toLowerCase();
     if (query.author) filter.author = new Types.ObjectId(query.author);
-    return this.runPostQuery(filter, query);
+    return this.runPostQuery(filter, query, !!keyword);
   }
 
   async listMyPosts(userId: string, query: QueryPostsDto) {
@@ -93,11 +104,37 @@ export class BlogService {
     return this.listPosts({ ...query, tag });
   }
 
-  async listTags() {
-    return this.tagModel.find({ postsCount: { $gt: 0 } }).sort({ postsCount: -1, name: 1 }).limit(100);
+  async listTags(query: PaginationDto) {
+    const { page, limit, skip } = paginate(query);
+    const filter = { postsCount: { $gt: 0 } };
+    const [data, total] = await Promise.all([
+      this.tagModel.find(filter).sort({ postsCount: -1, name: 1 }).skip(skip).limit(limit),
+      this.tagModel.countDocuments(filter),
+    ]);
+    return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  private async runPostQuery(filter: Record<string, any>, query: QueryPostsDto) {
+  private async runPostQuery(filter: Record<string, any>, query: QueryPostsDto, ranked = false) {
+    if (ranked) {
+      const { page, limit, skip } = paginate(query);
+      const [result] = await this.postModel.aggregate([
+        { $match: filter },
+        { $facet: {
+          data: [
+            { $set: { interactionScore: { $add: [{ $ifNull: ['$likesCount', 0] }, { $ifNull: ['$commentsCount', 0] }] } } },
+            { $sort: { interactionScore: -1, publishedAt: -1, _id: -1 } },
+            { $skip: skip }, { $limit: limit },
+            { $project: { title: 1, author: 1, tags: 1, publishedAt: 1, interactionScore: 1,
+              excerpt: { $substrCP: [{ $ifNull: ['$content', ''] }, 0, 200] } } },
+          ],
+          count: [{ $count: 'total' }],
+        } },
+      ]).exec();
+      const total = result?.count[0]?.total ?? 0;
+      const data = await this.postModel.populate(result?.data ?? [], { path: 'author', select: AUTHOR_FIELDS });
+      return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    }
+
     const { page, limit, skip } = paginate(query);
     const sort = SORTS[query.sort ?? PostSort.NEWEST];
     const [data, total] = await Promise.all([
@@ -112,13 +149,22 @@ export class BlogService {
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async getPost(id: string, userId?: string) {
+  async getPost(id: string, userId?: string, isAdmin = false) {
     const post = await this.postModel.findById(id).populate('author', AUTHOR_FIELDS);
     if (!post) throw new NotFoundException('Post not found');
     const isPublic = post.status === PostStatus.PUBLISHED && !post.isHidden;
     const authorId = this.authorIdOf(post);
-    if (!isPublic && authorId !== userId) throw new NotFoundException('Post not found');
+    if (!isPublic && authorId !== userId && !(isAdmin && post.isHidden)) throw new NotFoundException('Post not found');
     return post;
+  }
+
+  async requireVisibleImage(filename: string, userId?: string, isAdmin = false) {
+    const post = await this.postModel.findOne({ 'images.filename': filename });
+    if (!post || (
+      !(post.status === PostStatus.PUBLISHED && !post.isHidden) &&
+      this.authorIdOf(post) !== userId &&
+      !(isAdmin && post.isHidden)
+    )) throw new NotFoundException('Image not found');
   }
 
   async updatePost(id: string, userId: string, dto: UpdatePostDto) {
@@ -205,7 +251,15 @@ export class BlogService {
       { ...this.publicFilter(), author: new Types.ObjectId(authorId) },
       query as QueryPostsDto,
     );
-    return { author, posts };
+    const { page, limit, skip } = paginate(query);
+    const itineraries = this.connection.collection('itineraries');
+    const filter = { ownerId: new Types.ObjectId(authorId), isPublic: true, isHidden: { $ne: true } };
+    const [items, total] = await Promise.all([
+      itineraries.find(filter, { projection: { title: 1, country: 1, countries: 1, startDate: 1 } })
+        .sort({ updatedAt: -1, _id: -1 }).skip(skip).limit(limit).toArray(),
+      itineraries.countDocuments(filter),
+    ]);
+    return { author, posts, itineraries: { items, total, page, pageSize: limit, totalPages: Math.ceil(total / limit) } };
   }
 
   async addImages(
@@ -249,10 +303,12 @@ export class BlogService {
     return { message: 'Image deleted' };
   }
 
-  async adminHidePost(id: string) {
-    const post = await this.postModel.findByIdAndUpdate(id, { isHidden: true }, { new: true });
-    if (!post) throw new NotFoundException('Post not found');
-    await this.syncTags(post.tags);
+  async adminHidePost(id: string, session: ClientSession) {
+    const post = await this.postModel.findOneAndUpdate(
+      { _id: id, isHidden: { $ne: true } }, { isHidden: true }, { new: true, session },
+    );
+    if (!post) throw new ConflictException('Post no longer available to hide');
+    await this.syncTags(post.tags, session);
     return post;
   }
 
@@ -263,11 +319,22 @@ export class BlogService {
     return post;
   }
 
-  async adminDeletePost(id: string) {
-    const post = await this.postModel.findById(id);
+  async adminDeletePost(id: string, session: ClientSession) {
+    const post = await this.postModel.findById(id).session(session);
     if (!post) throw new NotFoundException('Post not found');
-    await this.removePostCascade(post);
-    return { message: 'Post deleted' };
+    const commentIds = (await this.commentModel.find({ post: post._id }).select('_id').session(session))
+      .map((comment) => comment._id);
+    await this.commentModel.deleteMany({ post: post._id }, { session });
+    await this.likeModel.deleteMany({ post: post._id }, { session });
+    await this.reportModel.updateMany({
+      status: ReportStatus.PENDING,
+      $or: [
+        { targetType: ReportTargetType.POST, targetId: post._id },
+        { targetType: ReportTargetType.COMMENT, targetId: { $in: commentIds } },
+      ],
+    }, { $set: { status: ReportStatus.DELETED, resolvedAt: new Date() } }, { session });
+    await post.deleteOne({ session });
+    await this.syncTags(post.tags, session);
   }
 
   private authorIdOf(post: PostDocument): string {
@@ -307,7 +374,7 @@ export class BlogService {
     await this.syncTags(post.tags);
   }
 
-  private async syncTags(names: string[]) {
+  private async syncTags(names: string[], session?: ClientSession) {
     const unique = Array.from(new Set(names.map((name) => name.trim().toLowerCase()))).filter(
       (name) => name.length > 0,
     );
@@ -315,11 +382,11 @@ export class BlogService {
       const postsCount = await this.postModel.countDocuments({
         tags: name,
         ...this.publicFilter(),
-      });
+      }).session(session ?? null);
       if (postsCount === 0) {
-        await this.tagModel.deleteOne({ name });
+        await this.tagModel.deleteOne({ name }, { session });
       } else {
-        await this.tagModel.updateOne({ name }, { $set: { postsCount } }, { upsert: true });
+        await this.tagModel.updateOne({ name }, { $set: { postsCount } }, { upsert: true, session });
       }
     }
   }

@@ -25,7 +25,11 @@ import type { Response } from 'express';
 import { existsSync } from 'fs';
 import { basename, join } from 'path';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { CurrentUserId, OptionalJwtAuthGuard } from './auth-bridge';
+import { CurrentContentViewer, CurrentUserId, OptionalJwtAuthGuard } from './auth-bridge';
+import type { ContentViewer } from './auth-bridge';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { UserRole } from '../users/schemas/user.schema';
 import { BlogService } from './blog.service';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
@@ -75,8 +79,8 @@ export class BlogController {
   @Get('posts/:id')
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get one post; drafts are visible only to the author (BLG-02)' })
-  getPost(@Param('id', ParseObjectIdPipe) id: string, @CurrentUserId() userId?: string) {
-    return this.blogService.getPost(id, userId);
+  getPost(@Param('id', ParseObjectIdPipe) id: string, @CurrentContentViewer() viewer?: ContentViewer) {
+    return this.blogService.getPost(id, viewer?.userId, viewer?.role === UserRole.ADMIN);
   }
 
   @Patch('posts/:id')
@@ -100,9 +104,10 @@ export class BlogController {
   }
 
   @Get('posts/:id/comments')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'List comments of a published post (BLG-05)' })
-  listComments(@Param('id', ParseObjectIdPipe) id: string, @Query() query: PaginationDto) {
-    return this.commentsService.listForPost(id, query);
+  listComments(@Param('id', ParseObjectIdPipe) id: string, @Query() query: PaginationDto, @CurrentContentViewer() viewer?: ContentViewer) {
+    return this.commentsService.listForPost(id, query, viewer);
   }
 
   @Post('posts/:id/comments')
@@ -186,18 +191,21 @@ export class BlogController {
   }
 
   @Get('media/blog/:filename')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Serve an uploaded blog image' })
-  serveImage(@Param('filename') filename: string, @Res() response: Response) {
+  async serveImage(@Param('filename') filename: string, @Res() response: Response, @CurrentContentViewer() viewer?: ContentViewer) {
     const safeName = basename(filename);
     const path = join(BLOG_UPLOAD_DIR, safeName);
-    if (!existsSync(path)) throw new NotFoundException('Image not found');
+    if (safeName !== filename || !existsSync(path)) throw new NotFoundException('Image not found');
+    await this.blogService.requireVisibleImage(safeName, viewer?.userId, viewer?.role === UserRole.ADMIN);
+    response.setHeader('Cache-Control', 'private, no-store');
     return response.sendFile(path);
   }
 
   @Get('tags')
   @ApiOperation({ summary: 'List tags that have published posts (BLG-08)' })
-  listTags() {
-    return this.blogService.listTags();
+  listTags(@Query() query: PaginationDto) {
+    return this.blogService.listTags(query);
   }
 
   @Get('tags/:tag/posts')
@@ -213,9 +221,10 @@ export class BlogController {
   }
 
   @Post('reports')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TRAVELER)
   @ApiCookieAuth('access_token')
-  @ApiOperation({ summary: 'Report a post or comment for admin review (GEN-09)' })
+  @ApiOperation({ summary: 'Report a post, comment, review or itinerary for admin review (GEN-09)' })
   createReport(@CurrentUserId() userId: string, @Body() dto: CreateReportDto) {
     return this.reportsService.create(userId, dto);
   }

@@ -1,3 +1,4 @@
+import type { ModerationPlan } from './content-moderation.service';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
   ModeratedContentType,
@@ -32,6 +33,7 @@ export interface OpenReportReadRequest {
   sort: readonly [readonly ['createdAt', 'desc']];
 }
 export interface ModerationReader {
+  apply(plan: ModerationPlan): Promise<void>;
   listOpenReports(
     query: OpenReportReadRequest,
   ): Promise<{ items: readonly ModerationReportSnapshot[]; total: number }>;
@@ -43,6 +45,7 @@ export interface ModerationReader {
 }
 @Injectable()
 export class UnavailableModerationReader implements ModerationReader {
+  async apply(): Promise<never> { return this.blocked(); }
   async listOpenReports(_query: OpenReportReadRequest): Promise<never> {
     return this.blocked();
   }

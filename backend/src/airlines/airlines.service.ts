@@ -1,3 +1,6 @@
+import { join, resolve } from 'node:path';
+import { stat, unlink } from 'node:fs/promises';
+import { storeImage } from '../common/image-upload';
 
 import {
   Injectable,
@@ -17,6 +20,9 @@ import {
   AirlineCancellationPolicy,
   AirlineCancellationPolicyDocument,
 } from './schemas/airline-cancellation-policy.schema';
+
+const AIRLINE_LOGOS = resolve('uploads/airlines');
+const LOGO_URL = '/api/airlines/media/';
 
 @Injectable()
 export class AirlinesService {
@@ -43,8 +49,13 @@ export class AirlinesService {
     }
   }
 
-  async findAll() {
-    return this.airlineModel.find().exec();
+  async findAll(page = 1) {
+    if (!Number.isSafeInteger(page) || page < 1) throw new BadRequestException('Invalid page');
+    const [items, total] = await Promise.all([
+      this.airlineModel.find().sort({ code: 1, _id: 1 }).skip((page - 1) * 10).limit(10).exec(),
+      this.airlineModel.countDocuments().exec(),
+    ]);
+    return { items, total, page, pageSize: 10, totalPages: Math.ceil(total / 10) };
   }
 
   async findOne(id: string) {
@@ -89,6 +100,26 @@ if (
       }
       throw error;
     }
+  }
+
+  async uploadLogo(id: string, file: Express.Multer.File) {
+    const filename = await storeImage(AIRLINE_LOGOS, file);
+    try {
+      return await this.updateLogo(id, LOGO_URL + filename);
+    } catch (error) {
+      await unlink(join(AIRLINE_LOGOS, filename)).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async getLogoPath(filename: string) {
+    if (!/^[a-f0-9-]{36}\.(jpg|png)$/.test(filename)) throw new NotFoundException('Logo not found');
+    const path = join(AIRLINE_LOGOS, filename);
+    if (!await this.airlineModel.exists({ logo: LOGO_URL + filename }) ||
+        !await stat(path).then((file) => file.isFile()).catch(() => false)) {
+      throw new NotFoundException('Logo not found');
+    }
+    return path;
   }
 
   async updateLogo(id: string, logoUrl: string) {

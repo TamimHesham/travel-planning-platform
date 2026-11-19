@@ -8,7 +8,7 @@ export async function main() {
     console.log(collection + ': ' + records.length + ' records');
   if (!process.argv.includes('--execute')) {
     console.log(
-      'DRY RUN: Validation passed. No database connection or changes. Airports are managed by Member 2.',
+      'DRY RUN: Validation passed. No database connection or changes. Use npm run seed:airports to validate airport records.',
     );
     return;
   }
