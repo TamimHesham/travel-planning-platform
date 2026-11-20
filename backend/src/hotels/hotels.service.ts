@@ -1,4 +1,5 @@
-import { requirePlatformCurrency } from '../common/platform-currency';
+import { validateStoredImage } from '../common/image-upload';
+import { platformCurrency, requirePlatformCurrency } from '../common/platform-currency';
 import type { ContentViewer } from '../blog/auth-bridge';
 import {
   BadRequestException,
@@ -9,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { HydratedDocument, Model, Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
+import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -89,6 +92,7 @@ export class HotelsService {
     private readonly hotelBookingModel: Model<HotelBooking>,
     private readonly usersService: UsersService,
     private readonly hotelBookingsService: HotelBookingsService,
+    private readonly referenceData: ReferenceDataService,
   ) {}
 
   async createHotel(dto: CreateHotelDto, actor: HotelJwtPayload) {
@@ -108,8 +112,11 @@ export class HotelsService {
     }
 
     this.validateCancellationTiers(dto.policy.cancellationTiers);
+    if (dto.photos?.length) throw new BadRequestException('Upload photos after creating the hotel');
+    const location = await this.resolveLocation(dto.city, dto.country);
     return this.hotelModel.create({
       ...dto,
+      ...location,
       moderatorId: dto.moderatorId ? new Types.ObjectId(dto.moderatorId) : null,
     });
   }
@@ -135,7 +142,7 @@ export class HotelsService {
       throw new BadRequestException('Provide a city or country to search');
     }
     const rooms = await this.roomModel
-      .find({ isActive: true })
+      .find({ isActive: true, currency: platformCurrency() })
       .select('hotelId pricePerNight capacity')
       .exec();
     const availability = await this.availabilityModel
@@ -459,6 +466,7 @@ export class HotelsService {
 
     try {
       const hotel = await this.getHotelForActor(hotelId, actor);
+      for (const file of files) await validateStoredImage(file);
       const photos = [
         ...(hotel.photos ?? []),
         ...files.map((file) => `/api/hotels/media/${file.filename}`),
@@ -584,8 +592,20 @@ export class HotelsService {
     }
     const hotelChanges: Partial<UpdateHotelDto> = { ...dto };
     delete hotelChanges.moderatorId;
+    if (dto.photos?.some((photo) => !(hotel.photos ?? []).includes(photo))) {
+      throw new BadRequestException('Use the hotel photo upload endpoint to attach new photos');
+    }
+    if (dto.city !== undefined || dto.country !== undefined) {
+      Object.assign(hotelChanges, await this.resolveLocation(dto.city ?? hotel.city, dto.country ?? hotel.country));
+    }
     hotel.set(hotelChanges);
     return hotel.save();
+  }
+
+  private async resolveLocation(cityValue: string, countryValue: string) {
+    const country = await this.referenceData.resolveCountry(countryValue);
+    const city = await this.referenceData.resolveCity(cityValue, [country.code]);
+    return { city: city.name, country: country.name };
   }
 
   async createRoom(
@@ -647,28 +667,49 @@ export class HotelsService {
     roomId: string,
     actor: HotelJwtPayload,
   ) {
-    const hotel = await this.getHotelForActor(hotelId, actor);
-    this.assertObjectId(roomId, 'roomId');
-    const activeReservations = await this.getRoomNightClaims(
-      [new Types.ObjectId(roomId)],
-      this.getFuturePeriod(),
-    );
-    if (activeReservations.length) {
-      throw new ConflictException(
-        'A room with a pending or confirmed reservation cannot be deactivated',
+    return this.editRoomInventory(hotelId, actor, async (session, hotel) => {
+      this.assertObjectId(roomId, 'roomId');
+      const activeReservations = await this.getRoomNightClaims(
+        [new Types.ObjectId(roomId)],
+        this.getFuturePeriod(),
+        false,
+        session,
       );
-    }
-    const room = await this.roomModel
-      .findOneAndUpdate(
-        { _id: roomId, hotelId: hotel._id, isActive: true },
-        { $set: { isActive: false } },
-        { new: true },
-      )
-      .exec();
-    if (!room) {
-      throw new NotFoundException('Room not found');
-    }
-    return room;
+      if (activeReservations.length) {
+        throw new ConflictException(
+          'A room with a pending or confirmed reservation cannot be deactivated',
+        );
+      }
+      const room = await this.roomModel
+        .findOneAndUpdate(
+          { _id: roomId, hotelId: hotel._id, isActive: true },
+          { $set: { isActive: false } },
+          { new: true, session },
+        )
+        .exec();
+      if (!room) {
+        throw new NotFoundException('Room not found');
+      }
+      return room;
+    });
+  }
+
+  async deleteUnusedRoom(hotelId: string, roomId: string, actor: HotelJwtPayload) {
+    this.assertObjectId(roomId, 'roomId');
+    const id = new Types.ObjectId(roomId);
+
+    return this.editRoomInventory(hotelId, actor, async (session, hotel) => {
+      if (await this.hotelBookingModel.exists({
+        hotelId: hotel._id,
+        $or: [{ roomIds: id }, { 'roomAllocations.roomId': id }],
+      }).session(session)) {
+        throw new ConflictException('A room with reservation history cannot be deleted');
+      }
+      const room = await this.roomModel.findOneAndDelete({ _id: id, hotelId: hotel._id }, { session });
+      if (!room) throw new NotFoundException('Room not found');
+      await this.availabilityModel.deleteOne({ roomId: id }, { session });
+      return { deleted: true };
+    });
   }
 
   async getAvailableRooms(
@@ -696,6 +737,7 @@ export class HotelsService {
       .find({
         hotelId: new Types.ObjectId(hotelId),
         isActive: true,
+        currency: platformCurrency(),
       })
       .exec();
     const availability = await this.availabilityModel
@@ -757,49 +799,53 @@ export class HotelsService {
     dto: SetBookablePeriodsDto,
     actor: HotelJwtPayload,
   ) {
-    const room = await this.getRoomForActor(hotelId, roomId, actor);
-    const periods = dto.periods.map((period) => {
-      const parsed = this.getRequestedPeriod(period.startDate, period.endDate);
-      if (!parsed) {
-        throw new BadRequestException(
-          'Both startDate and endDate are required',
+    return this.editRoomInventory(hotelId, actor, async (session) => {
+      const room = await this.getRoomForActor(hotelId, roomId, actor, session);
+      const periods = dto.periods.map((period) => {
+        const parsed = this.getRequestedPeriod(period.startDate, period.endDate);
+        if (!parsed) {
+          throw new BadRequestException(
+            'Both startDate and endDate are required',
+          );
+        }
+        return parsed;
+      });
+      if (hasOverlappingPeriods(periods)) {
+        throw new ConflictException(
+          'Bookable date ranges must not overlap',
         );
       }
-      return parsed;
-    });
-    if (hasOverlappingPeriods(periods)) {
-      throw new ConflictException(
-        'Bookable date ranges must not overlap',
+      const activeReservations = await this.getRoomNightClaims(
+        [room._id],
+        this.getFuturePeriod(),
+        false,
+        session,
       );
-    }
-    const activeReservations = await this.getRoomNightClaims(
-      [room._id],
-      this.getFuturePeriod(),
-    );
-    if (
-      activeReservations.some((claim) => {
-        const night = utcDay(claim.night);
-        return !isWithinBookablePeriod(
-          {
-            startDate: night,
-            endDate: new Date(night.getTime() + DAY_MS),
-          },
-          periods,
+      if (
+        activeReservations.some((claim) => {
+          const night = utcDay(claim.night);
+          return !isWithinBookablePeriod(
+            {
+              startDate: night,
+              endDate: new Date(night.getTime() + DAY_MS),
+            },
+            periods,
+          );
+        })
+      ) {
+        throw new ConflictException(
+          'Bookable periods cannot be removed for pending or confirmed reservations',
         );
-      })
-    ) {
-      throw new ConflictException(
-        'Bookable periods cannot be removed for pending or confirmed reservations',
-      );
-    }
+      }
 
-    return this.availabilityModel
-      .findOneAndUpdate(
-        { roomId: room._id },
-        { $set: { bookablePeriods: periods } },
-        { new: true, upsert: true },
-      )
-      .exec();
+      return this.availabilityModel
+        .findOneAndUpdate(
+          { roomId: room._id },
+          { $set: { bookablePeriods: periods } },
+          { new: true, upsert: true, session },
+        )
+        .exec();
+    });
   }
 
   async blockRoomPeriod(
@@ -808,58 +854,62 @@ export class HotelsService {
     dto: BlockRoomPeriodDto,
     actor: HotelJwtPayload,
   ) {
-    const room = await this.getRoomForActor(hotelId, roomId, actor);
-    const period = this.getRequestedPeriod(dto.startDate, dto.endDate);
-    if (!period) {
-      throw new BadRequestException('Both startDate and endDate are required');
-    }
-    const activeReservations = await this.getRoomNightClaims(
-      [room._id],
-      period,
-    );
-    if (activeReservations.length) {
-      throw new ConflictException(
-        'A room cannot be blocked during a pending or confirmed reservation',
+    return this.editRoomInventory(hotelId, actor, async (session) => {
+      const room = await this.getRoomForActor(hotelId, roomId, actor, session);
+      const period = this.getRequestedPeriod(dto.startDate, dto.endDate);
+      if (!period) {
+        throw new BadRequestException('Both startDate and endDate are required');
+      }
+      const activeReservations = await this.getRoomNightClaims(
+        [room._id],
+        period,
+        false,
+        session,
       );
-    }
-    const availability = await this.availabilityModel
-      .findOneAndUpdate(
-        {
-          roomId: room._id,
-          blockedPeriods: {
-            $not: {
-              $elemMatch: {
-                startDate: { $lt: period.endDate },
-                endDate: { $gt: period.startDate },
+      if (activeReservations.length) {
+        throw new ConflictException(
+          'A room cannot be blocked during a pending or confirmed reservation',
+        );
+      }
+      const availability = await this.availabilityModel
+        .findOneAndUpdate(
+          {
+            roomId: room._id,
+            blockedPeriods: {
+              $not: {
+                $elemMatch: {
+                  startDate: { $lt: period.endDate },
+                  endDate: { $gt: period.startDate },
+                },
               },
             },
           },
-        },
-        {
-          $push: {
-            blockedPeriods: {
-              startDate: period.startDate,
-              endDate: period.endDate,
-              reason: dto.reason,
+          {
+            $push: {
+              blockedPeriods: {
+                startDate: period.startDate,
+                endDate: period.endDate,
+                reason: dto.reason,
+              },
             },
           },
-        },
-        { new: true },
-      )
-      .exec();
+          { new: true, session },
+        )
+        .exec();
 
-    if (!availability) {
-      const recordExists = await this.availabilityModel.exists({
-        roomId: room._id,
-      });
-      if (!recordExists) {
-        throw new NotFoundException('Room availability record not found');
+      if (!availability) {
+        const recordExists = await this.availabilityModel.exists({
+          roomId: room._id,
+        }).session(session);
+        if (!recordExists) {
+          throw new NotFoundException('Room availability record not found');
+        }
+        throw new ConflictException(
+          'The requested dates overlap an existing blocked period',
+        );
       }
-      throw new ConflictException(
-        'The requested dates overlap an existing blocked period',
-      );
-    }
-    return availability;
+      return availability;
+    });
   }
 
   async unblockRoomPeriod(
@@ -903,10 +953,28 @@ export class HotelsService {
     return availability;
   }
 
-  private async getHotelForActor(hotelId: string, actor: HotelJwtPayload) {
+  private editRoomInventory<T>(
+    hotelId: string,
+    actor: HotelJwtPayload,
+    edit: (session: ClientSession, hotel: HydratedDocument<Hotel>) => Promise<T>,
+  ) {
+    return this.hotelModel.db.transaction(async (session) => {
+      const hotel = await this.getHotelForActor(hotelId, actor, session);
+      // Reservation creation writes the same hotel record in its transaction.
+      await this.hotelModel.collection.updateOne(
+        { _id: hotel._id },
+        { $inc: { bookingFence: 1 } },
+        { session },
+      );
+      return edit(session, hotel);
+    });
+  }
+
+  private async getHotelForActor(hotelId: string, actor: HotelJwtPayload, session?: ClientSession) {
     this.assertObjectId(hotelId, 'hotelId');
     const hotel = await this.hotelModel
       .findOne({ _id: hotelId, isActive: true })
+      .session(session ?? null)
       .exec();
     if (!hotel) {
       throw new NotFoundException('Hotel not found');
@@ -924,11 +992,13 @@ export class HotelsService {
     hotelId: string,
     roomId: string,
     actor: HotelJwtPayload,
+    session?: ClientSession,
   ) {
-    const hotel = await this.getHotelForActor(hotelId, actor);
+    const hotel = await this.getHotelForActor(hotelId, actor, session);
     this.assertObjectId(roomId, 'roomId');
     const room = await this.roomModel
       .findOne({ _id: roomId, hotelId: hotel._id, isActive: true })
+      .session(session ?? null)
       .exec();
     if (!room) {
       throw new NotFoundException('Room not found');
@@ -940,6 +1010,7 @@ export class HotelsService {
     roomIds: Types.ObjectId[],
     period: DatePeriod,
     includeCompleted = false,
+    session?: ClientSession,
   ): Promise<HotelRoomNightReservation[]> {
     if (!roomIds.length) {
       return [];
@@ -956,6 +1027,7 @@ export class HotelsService {
         ],
       })
       .select('roomId night bookingId')
+      .session(session ?? null)
       .lean()
       .exec();
     if (!claims.length) {
@@ -989,6 +1061,7 @@ export class HotelsService {
         ],
       })
       .select('_id bookingReference status')
+      .session(session ?? null)
       .lean()
       .exec();
     const bookingsById = new Map(

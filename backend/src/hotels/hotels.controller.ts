@@ -308,6 +308,18 @@ export class HotelsController {
     );
   }
 
+  @Delete(':hotelId/rooms/:roomId/permanent')
+  @UseGuards(HotelsAuthGuard)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Permanently delete a room with no reservation history' })
+  deleteUnusedRoom(
+    @Param('hotelId') hotelId: string,
+    @Param('roomId') roomId: string,
+    @Req() request: HotelAuthenticatedRequest,
+  ) {
+    return this.hotelsService.deleteUnusedRoom(hotelId, roomId, request.user);
+  }
+
   @Post(':hotelId/rooms/:roomId/blocked-periods')
   @UseGuards(HotelsAuthGuard)
   @ApiCookieAuth('access_token')

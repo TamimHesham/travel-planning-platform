@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const imageUploadOptions = {
@@ -12,21 +12,37 @@ export async function storeImage(
   file?: Express.Multer.File,
 ) {
   const bytes = file?.buffer;
-  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const isPng =
-    file?.mimetype === 'image/png' && bytes?.subarray(0, 8).equals(png);
-  const isJpeg =
-    file?.mimetype === 'image/jpeg' &&
-    bytes?.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
-  if (
-    !bytes ||
-    bytes.length > imageUploadOptions.limits.fileSize ||
-    (!isPng && !isJpeg)
-  ) {
+  if (!bytes || bytes.length > imageUploadOptions.limits.fileSize) {
     throw new BadRequestException('Upload a JPG or PNG image of at most 5 MB');
   }
-  const filename = `${randomUUID()}.${isPng ? 'png' : 'jpg'}`;
+  const extension = imageExtension(bytes, file.mimetype);
+  const filename = `${randomUUID()}.${extension}`;
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, filename), bytes, { flag: 'wx' });
   return filename;
+}
+
+function imageExtension(bytes: Buffer, mediaType: string): 'jpg' | 'png' {
+  const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (mediaType === 'image/png' && bytes.subarray(0, 8).equals(pngSignature))
+    return 'png';
+  if (
+    mediaType === 'image/jpeg' &&
+    bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
+  )
+    return 'jpg';
+  throw new BadRequestException('Upload a valid JPG or PNG image');
+}
+
+export async function validateStoredImage(
+  file: Express.Multer.File,
+): Promise<void> {
+  const handle = await open(file.path, 'r');
+  try {
+    const header = Buffer.alloc(8);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    imageExtension(header.subarray(0, bytesRead), file.mimetype);
+  } finally {
+    await handle.close();
+  }
 }

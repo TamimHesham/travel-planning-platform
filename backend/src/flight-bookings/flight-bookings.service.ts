@@ -305,7 +305,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           }).session(session).select('slot').lean().exec();
           const used = new Set(activeClaims.map((claim) => claim.slot));
           const freeSlots = Array.from({ length: segment.totalSeats }, (_, slot) => slot).filter((slot) => !used.has(slot));
-          if (freeSlots.length < seatPassengers.length) throw new ConflictException('Not enough seats remain in a selected cabin');
+          if (used.size + seatPassengers.length > segment.totalSeats || freeSlots.length < seatPassengers.length) {
+            throw new ConflictException('Not enough seats remain in a selected cabin');
+          }
 
           const cabinCategory = segment.snapshot.cabinCategory;
           await this.claimModel.deleteMany({ flightId: segment.snapshot.flightId, cabinClass: cabinCategory, holdExpiresAt: { $lte: new Date() } }, { session });
@@ -578,8 +580,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     } finally { await session.endSession(); }
   }
 
-  /** Task 2 calls this after persisting an allowed schedule update. */
-  async handleFlightScheduleChange(flightId: string, departureAtUtc: Date, arrivalAtUtc: Date) {
+  async handleFlightScheduleChange(
+    flightId: string,
+    departureAtUtc: Date,
+    arrivalAtUtc: Date,
+    saveSchedule?: (session: ClientSession) => Promise<unknown>,
+    notifyPassengers?: (notifications: RecordValue[], session: ClientSession) => Promise<void>,
+  ) {
     const flightObjectId = validObjectId(flightId);
     const departure = new Date(departureAtUtc);
     const arrival = new Date(arrivalAtUtc);
@@ -590,6 +597,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     try {
       let result: RecordValue = { flightId, updatedBookingIds: [], notifications: [] };
       await session.withTransaction(async () => {
+        await saveSchedule?.(session);
         const bookings = await this.bookingModel.find({
           $or: [{ flightId: flightObjectId }, { 'segments.flightId': flightObjectId }],
           status: { $in: [FlightBookingStatus.PENDING_PAYMENT, FlightBookingStatus.CONFIRMED] },
@@ -612,6 +620,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             type: 'flight_schedule_changed',
           });
         }
+        await notifyPassengers?.(notifications, session);
         result = { flightId, updatedBookingIds: bookings.map((booking) => booking._id.toString()), notifications };
       });
       return result;

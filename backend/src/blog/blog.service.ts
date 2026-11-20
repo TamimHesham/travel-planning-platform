@@ -1,3 +1,4 @@
+import { validateStoredImage } from '../common/image-upload';
 import {
   BadRequestException,
   ConflictException,
@@ -278,6 +279,7 @@ export class BlogService {
           `A post can have at most ${MAX_IMAGES_PER_POST} images`,
         );
       }
+      for (const file of uploaded) await validateStoredImage(file);
       for (const file of uploaded) {
         post.images.push({
           url: `${BLOG_MEDIA_URL_PREFIX}/${file.filename}`,

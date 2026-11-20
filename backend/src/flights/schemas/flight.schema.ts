@@ -100,6 +100,9 @@ export class Flight {
   @Prop({ default: false })
   hasBooking?: boolean;
 
+  @Prop({ type: Number })
+  bookingFence?: number;
+
   @Prop({
     type: [CabinInventory],
     default: [],
