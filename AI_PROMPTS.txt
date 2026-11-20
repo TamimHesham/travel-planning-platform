@@ -2050,3 +2050,24 @@ Flight and hotel availability search exclude prices in other currencies.
 The new transaction paths require live verification in the team Atlas
 environment.
 =====================================================
+
+=====================================================
+MILESTONE 1 — TASK 5 AND TASK 6 CONTRIBUTION CREDITS
+=====================================================
+
+Date: November 20, 2026
+
+Task 5 — Stripe Payments and Refunds
+Implementation: Ziad Hegazy (GitHub: ZiadHegazy16002572).
+GitHub pull requests: #3 and #15.
+
+Task 6 — Itinerary Management and Integrations
+Implementation: Yousef Khorshed (GitHub: YousefKhorshed).
+GitHub pull requests: #7 and #17.
+
+Tameem Hesham performed the cross-task linking and integration recorded
+under his name in the existing entries. The implementation credits
+above are based on the team's confirmation and GitHub contribution
+history. They document task ownership. The individual AI-use details
+for Ziad and Yousef were unavailable when these credits were added.
+=====================================================
