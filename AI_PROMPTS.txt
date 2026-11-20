@@ -2008,11 +2008,19 @@ The team lead reported that the Windows build and live Atlas connection
 test passed. Swagger responses confirmed reference data, admin login and
 protected report access, and a dismissal with the corresponding audit
 entry. The team lead also reported passing live itinerary and hotel
-reservation access checks. The remaining hold, Stripe and FX scenarios
-were handed off to a teammate, whose completion was reported by the team
-lead. PR #18 contains the fix commit and a teammate-authored airline
-cancellation-policy snapshot change with a regression test. The PR did
-not include live evidence for the three scenarios at initial review.
+reservation access checks. The team lead reported that teammate Karim
+Mohamed Khalifa (GitHub: karimmohamed2007) completed these live checks:
+
+- Unpaid flight and hotel holds expired, released their inventory, and
+  made the seat and room available to book again (FLT-22, HTL-18).
+- A signed Stripe test webhook confirmed the booking. Cancellation
+  produced the expected refund and notifications (PAY-01, PAY-03, GEN-01).
+- FXRatesAPI returned live rates, the app reused the daily cache, and a
+  provider failure fell back to the last saved rates (ITN-18).
+
+These results are based on the team lead's report. No live logs or
+screenshots were supplied. PR #18 separately contains the teammate's
+airline cancellation-policy snapshot change and its regression test.
 The final PR code built successfully, and 950 automated tests passed
 across 42 suites. Offline Swagger served 128 paths and the airport and
 reference-data seed previews passed.
