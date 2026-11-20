@@ -27,6 +27,7 @@ const HOLD_MINUTES = 10;
 const DAY_MS = 86_400_000;
 const FLIGHT_COLLECTION = 'flights';
 const AIRLINE_COLLECTION = 'airlines';
+const AIRLINE_CANCELLATION_POLICY_COLLECTION = 'airlinecancellationpolicies';
 type RecordValue = Record<string, any>;
 type FlightSegmentContext = {
   source: RecordValue;
@@ -159,6 +160,20 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     if (source.isActive === false || source.active === false || ['inactive', 'deactivated'].includes(String(source.status ?? '').toLowerCase())) {
       throw new ConflictException('This airline is not accepting bookings');
     }
+
+    const savedPolicy = await this.connection
+      .collection(AIRLINE_CANCELLATION_POLICY_COLLECTION)
+      .findOne(
+        { airlineId: new Types.ObjectId(String(airlineId)) },
+        { session },
+      );
+    if (savedPolicy) {
+      const tiers = record(savedPolicy).tiers;
+      return { tiers: Array.isArray(tiers) ? tiers : [] };
+    }
+
+    // Keep reading legacy embedded values for airlines created before policies
+    // moved to the dedicated airlinecancellationpolicies collection.
     const policy = source.cancellationPolicy ?? source.cancellationTiers ?? record(source.policies).cancellationPolicy ?? record(source.policies).cancellationTiers ?? null;
     return policy ? record(policy) : null;
   }
