@@ -26,6 +26,7 @@ import { HotelsService } from './hotels.service';
 function queryResult<T>(value: T) {
   const query = {
     select: jest.fn(),
+    session: jest.fn(),
     sort: jest.fn(),
     skip: jest.fn(),
     limit: jest.fn(),
@@ -33,6 +34,7 @@ function queryResult<T>(value: T) {
     exec: jest.fn().mockResolvedValue(value),
   };
   query.select.mockReturnValue(query);
+  query.session.mockReturnValue(query);
   query.sort.mockReturnValue(query);
   query.skip.mockReturnValue(query);
   query.limit.mockReturnValue(query);
@@ -56,6 +58,7 @@ describe('HotelsService', () => {
   let roomModel: {
     find: jest.Mock;
     findOne: jest.Mock;
+    findOneAndDelete: jest.Mock;
   };
   let hotelReviewModel: {
     find: jest.Mock;
@@ -68,12 +71,14 @@ describe('HotelsService', () => {
     find: jest.Mock;
     findOneAndUpdate: jest.Mock;
     exists: jest.Mock;
+    deleteOne: jest.Mock;
   };
   let roomNightClaimModel: {
     find: jest.Mock;
   };
   let hotelBookingModel: {
     find: jest.Mock;
+    exists: jest.Mock;
   };
   let hotelBookingsService: {
     canReview: jest.Mock;
@@ -82,7 +87,12 @@ describe('HotelsService', () => {
   let hotelsService: HotelsService;
 
   beforeEach(() => {
+    const inventoryTransaction = {
+      db: { transaction: async (work: (session: object) => unknown) => work({}) },
+      collection: { updateOne: jest.fn(async () => ({ matchedCount: 1 })) },
+    };
     hotelModel = {
+      ...inventoryTransaction,
       find: jest.fn(),
       findOne: jest.fn(),
       findOneAndUpdate: jest.fn(),
@@ -91,6 +101,7 @@ describe('HotelsService', () => {
     roomModel = {
       find: jest.fn(),
       findOne: jest.fn(),
+      findOneAndDelete: jest.fn(),
     };
     hotelReviewModel = {
       find: jest.fn(),
@@ -101,6 +112,7 @@ describe('HotelsService', () => {
     };
     availabilityModel = {
       find: jest.fn(),
+      deleteOne: jest.fn(),
       findOneAndUpdate: jest.fn(),
       exists: jest.fn(),
     };
@@ -108,6 +120,7 @@ describe('HotelsService', () => {
       find: jest.fn().mockReturnValue(queryResult([])),
     };
     hotelBookingModel = {
+      exists: jest.fn(),
       find: jest.fn().mockReturnValue(queryResult([])),
     };
     hotelBookingsService = {
@@ -123,7 +136,33 @@ describe('HotelsService', () => {
       hotelBookingModel as unknown as Model<HotelBooking>,
       { findById: jest.fn().mockResolvedValue({ firstName: 'Test', lastName: 'Traveler', status: 'active' }) } as unknown as UsersService,
       hotelBookingsService as unknown as HotelBookingsService,
+      {} as never,
     );
+  });
+
+  describe('deleteUnusedRoom', () => {
+    const actor = { sub: moderatorId.toString(), role: UserRole.HOTEL_MODERATOR };
+
+    beforeEach(() => {
+      hotelModel.findOne.mockReturnValue(queryResult({ _id: hotelId, moderatorId }));
+      roomModel.findOneAndDelete.mockResolvedValue({ _id: roomId1 });
+    });
+
+    it('preserves rooms with reservation history', async () => {
+      hotelBookingModel.exists.mockReturnValue({ session: async () => ({ _id: new Types.ObjectId() }) });
+      await expect(hotelsService.deleteUnusedRoom(String(hotelId), String(roomId1), actor))
+        .rejects.toBeInstanceOf(ConflictException);
+      expect(roomModel.findOneAndDelete).not.toHaveBeenCalled();
+    });
+
+    it('deletes an unused room and its availability in the same session', async () => {
+      hotelBookingModel.exists.mockReturnValue({ session: async () => null });
+      await expect(hotelsService.deleteUnusedRoom(String(hotelId), String(roomId1), actor))
+        .resolves.toEqual({ deleted: true });
+      const options = roomModel.findOneAndDelete.mock.calls[0][1];
+      expect(options).toHaveProperty('session');
+      expect(availabilityModel.deleteOne).toHaveBeenCalledWith({ roomId: roomId1 }, options);
+    });
   });
 
   describe('searchHotels', () => {
@@ -177,7 +216,7 @@ describe('HotelsService', () => {
         limit: 1,
       } as SearchHotelsDto);
 
-      expect(roomModel.find).toHaveBeenCalledWith({ isActive: true });
+      expect(roomModel.find).toHaveBeenCalledWith({ isActive: true, currency: (process.env.PLATFORM_CURRENCY ?? 'USD').trim().toUpperCase() });
       expect(hotelModel.find).toHaveBeenCalledWith(
         expect.objectContaining({
           isActive: true,
@@ -486,7 +525,7 @@ describe('HotelsService', () => {
       );
       roomModel.findOne.mockReturnValue(queryResult({ _id: roomId1, hotelId }));
       availabilityModel.findOneAndUpdate.mockReturnValue(queryResult(null));
-      availabilityModel.exists.mockResolvedValue({ roomId: roomId1 });
+      availabilityModel.exists.mockReturnValue({ session: async () => ({ roomId: roomId1 }) });
 
       await expect(
         hotelsService.blockRoomPeriod(

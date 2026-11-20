@@ -1,4 +1,4 @@
-import { requirePlatformCurrency } from '../common/platform-currency';
+import { platformCurrency, requirePlatformCurrency } from '../common/platform-currency';
 import {
   BadRequestException,
   ConflictException,
@@ -286,10 +286,12 @@ export class FlightsService implements OnModuleInit, OnModuleDestroy {
       .lean()
       .exec();
 
+    const currency = platformCurrency();
     const outbound = (await Promise.all(flights.map(async (flight) => {
         const airline = airlineById.get(flight.airlineId.toString());
         const matchingCabins = flight.cabins.filter(
           (cabin) =>
+            cabin.currency === currency &&
             (!searchDto.cabin || cabin.category === searchDto.cabin) &&
             (searchDto.minPrice === undefined ||
               cabin.price >= searchDto.minPrice) &&
@@ -648,38 +650,50 @@ export class FlightsService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const savedFlight = await flight.save();
-      if (hasDepartureTime) {
-        const scheduleChange =
-          await this.flightBookingsService.handleFlightScheduleChange(
-            flight._id.toString(),
-            flight.departureAtUtc,
-            flight.arrivalAtUtc,
-          );
-        await Promise.all(scheduleChange.notifications.map((notification: {
-          userId: string;
-          bookingId: string;
-          bookingReference: string;
-          flightId: string;
-          departureAtUtc: Date;
-          arrivalAtUtc: Date;
-        }) =>
-          this.notificationsService.create(
-            notification.userId,
-            NotificationType.FLIGHT_SCHEDULE_CHANGE,
-            'Flight schedule changed',
-            `The schedule for flight ${flight.flightNumber} changed. Review your booking for updated times.`,
+      if (!hasDepartureTime) return await flight.save();
+      await this.flightBookingsService.handleFlightScheduleChange(
+        flight._id.toString(),
+        flight.departureAtUtc,
+        flight.arrivalAtUtc,
+        async (session) => {
+          const update = await this.flightModel.updateOne(
+            { _id: flight._id, ...flight.$where },
             {
-              bookingId: notification.bookingId,
-              bookingReference: notification.bookingReference,
-              flightId: notification.flightId,
-              departureAtUtc: notification.departureAtUtc,
-              arrivalAtUtc: notification.arrivalAtUtc,
+              $set: {
+                flightNumber: flight.flightNumber,
+                departureAirportId: flight.departureAirportId,
+                arrivalAirportId: flight.arrivalAirportId,
+                departureAtUtc: flight.departureAtUtc,
+                arrivalAtUtc: flight.arrivalAtUtc,
+                departureLocalDate: flight.departureLocalDate,
+              },
             },
-          ),
-        ));
-      }
-      return savedFlight;
+            { session, runValidators: true },
+          );
+          if (!update.matchedCount) {
+            throw new ConflictException('Flight changed while the schedule was being edited');
+          }
+        },
+        async (notifications, session) => {
+          for (const notification of notifications) {
+            await this.notificationsService.create(
+              notification.userId,
+              NotificationType.FLIGHT_SCHEDULE_CHANGE,
+              'Flight schedule changed',
+              `The schedule for flight ${flight.flightNumber} changed. Review your booking for updated times.`,
+              {
+                bookingId: notification.bookingId,
+                bookingReference: notification.bookingReference,
+                flightId: notification.flightId,
+                departureAtUtc: notification.departureAtUtc,
+                arrivalAtUtc: notification.arrivalAtUtc,
+              },
+              session,
+            );
+          }
+        },
+      );
+      return flight;
     } catch (error) {
       if (error instanceof MongooseError.DocumentNotFoundError) {
         throw new ConflictException('Flight changed while the schedule was being edited');
@@ -826,7 +840,7 @@ export class FlightsService implements OnModuleInit, OnModuleDestroy {
           updateCabinDto.freeBaggageAllowanceKg,
       }),
     });
-    await flight.save();
+    await this.saveCabinChange(flight);
     return cabin;
   }
 
@@ -860,8 +874,23 @@ export class FlightsService implements OnModuleInit, OnModuleDestroy {
     }
 
     flight.cabins.splice(cabinIndex, 1);
-    await flight.save();
+    await this.saveCabinChange(flight);
     return { message: 'Cabin category removed' };
+  }
+
+  private async saveCabinChange(flight: FlightDocument) {
+    flight.$where = {
+      ...flight.$where,
+      bookingFence: flight.bookingFence ?? { $exists: false },
+    };
+    try {
+      await flight.save();
+    } catch (error) {
+      if (error instanceof MongooseError.DocumentNotFoundError) {
+        throw new ConflictException('Flight inventory changed. Try the edit again.');
+      }
+      throw error;
+    }
   }
 
   private requireBaggagePrice(price: number, maxBags: number) {

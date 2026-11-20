@@ -1,3 +1,4 @@
+import { platformCurrency } from '../common/platform-currency';
 import { ConflictException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
@@ -82,8 +83,8 @@ describe('FlightsService Task 4 integration', () => {
       departureAtUtc: new Date('2027-01-10T10:00:00Z'),
       arrivalAtUtc: new Date('2027-01-10T12:00:00Z'),
       cabins: [
-        { category: 'economy', totalSeats: 20, price: 100 },
-        { category: 'business', totalSeats: 5, price: 300 },
+        { category: 'economy', totalSeats: 20, price: 100, currency: platformCurrency() },
+        { category: 'business', totalSeats: 5, price: 300, currency: platformCurrency() },
       ],
     };
     const bookings = {

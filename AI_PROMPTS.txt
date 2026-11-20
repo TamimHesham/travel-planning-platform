@@ -2025,3 +2025,28 @@ The final PR code built successfully, and 950 automated tests passed
 across 42 suites. Offline Swagger served 128 paths and the airport and
 reference-data seed previews passed.
 =====================================================
+
+=====================================================
+MILESTONE 1 — FINAL BACKEND REVIEW FIXES
+=====================================================
+
+Date: November 20, 2026
+Student: Tameem Hesham
+AI Tool: Codex (OpenAI)
+Related requirements: FLT-05, FLT-22, HTL-05, HTL-06, ITN-05,
+GEN-01, GEN-08 and PAY-04.
+
+Prompt summary: Compare the merged backend with the Mandatory workbook
+and the project description, then fix and merge the remaining issues
+that can be verified before submission.
+
+How the output was used: Codex added a permanent delete route for rooms
+without reservation history and synchronized hotel inventory edits with
+reservation creation. Flight cabin edits check for concurrent booking
+changes, and schedule updates, booking snapshots and passenger
+notifications share a transaction. Hotel profile writes validate
+official locations. Blog and hotel uploads check JPG/PNG signatures.
+Flight and hotel availability search exclude prices in other currencies.
+The new transaction paths require live verification in the team Atlas
+environment.
+=====================================================
