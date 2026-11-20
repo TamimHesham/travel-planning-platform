@@ -279,6 +279,51 @@ export class ReferenceDataService {
     );
   }
 
+  async resolveCountry(value: string) {
+    const country = await this.countryModel.findOne({
+      $or: [{ code: value.trim().toUpperCase() }, { name: value.trim() }],
+    }).collation({ locale: 'en', strength: 2 }).lean().exec();
+    if (!country) throw new BadRequestException('Select a supported country');
+    return country;
+  }
+
+  async resolveCity(value: string, countryCodes: string[]) {
+    const cities = await this.cityModel.find({
+      country_code: { $in: countryCodes },
+      $or: [{ city_id: value.trim() }, { name: value.trim() }],
+    }).collation({ locale: 'en', strength: 2 }).limit(2).lean().exec();
+    if (cities.length !== 1) throw new BadRequestException('Select an unambiguous city in the itinerary countries');
+    return cities[0];
+  }
+
+  async requireSupportedCurrency(value: string) {
+    const currency = value.trim().toUpperCase();
+    if (!await this.countryModel.exists({ currency })) {
+      throw new BadRequestException('Select a supported currency');
+    }
+    return currency;
+  }
+
+  searchCountryCodes(pattern: RegExp) {
+    return this.countryModel.distinct('code', { $or: [{ name: pattern }, { code: pattern }] }).exec();
+  }
+
+  findAirportsForCity(city: string, country: string) {
+    return this.airportModel.find({ city, country })
+      .collation({ locale: 'en', strength: 2 }).sort({ iataCode: 1 }).lean().exec();
+  }
+
+  async listAirports(input: unknown = {}) {
+    const dto = this.query(ReferencePageQueryDto, input);
+    const page = dto.page ?? 1;
+    const [items, total] = await Promise.all([
+      this.airportModel.find().sort({ iataCode: 1, _id: 1 })
+        .skip((page - 1) * 10).limit(10).lean().exec(),
+      this.airportModel.countDocuments().exec(),
+    ]);
+    return this.page(items, total, page);
+  }
+
   async findAllAirports() {
     return this.airportModel.find().sort({ iataCode: 1 }).exec();
   }

@@ -31,6 +31,10 @@ export class CreateCabinInventoryDto {
   @Min(0)
   freeBaggageAllowanceKg: number;
 
+  @IsInt()
+  @Min(0)
+  freeBaggageAllowanceBags: number;
+
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   extraBaggagePrice: number;
@@ -63,6 +67,11 @@ export class UpdateCabinInventoryDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   freeBaggageAllowanceKg?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  freeBaggageAllowanceBags?: number;
 
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })

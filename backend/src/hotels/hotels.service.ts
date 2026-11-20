@@ -1,3 +1,5 @@
+import { requirePlatformCurrency } from '../common/platform-currency';
+import type { ContentViewer } from '../blog/auth-bridge';
 import {
   BadRequestException,
   ConflictException,
@@ -22,7 +24,6 @@ import { BlockRoomPeriodDto } from './dto/block-room-period.dto';
 import { CreateHotelReviewDto } from './dto/create-hotel-review.dto';
 import { CreateHotelDto } from './dto/create-hotel.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
-import { HotelReservationsQueryDto } from './dto/hotel-reservations-query.dto';
 import { HotelReviewsQueryDto } from './dto/hotel-reviews-query.dto';
 import { HotelRoomStatusQueryDto } from './dto/hotel-room-status-query.dto';
 import {
@@ -238,8 +239,8 @@ export class HotelsService {
     });
 
     const total = hotels.length;
-    const start = (query.page - 1) * query.limit;
-    const data = hotels.slice(start, start + query.limit).map((hotel) => ({
+    const start = (query.page - 1) * 10;
+    const data = hotels.slice(start, start + 10).map((hotel) => ({
       ...hotel.toObject(),
       startingPrice: startingPriceByHotel.get(hotel._id.toString()) ?? null,
     }));
@@ -248,9 +249,9 @@ export class HotelsService {
       data,
       pagination: {
         page: query.page,
-        limit: query.limit,
+        limit: 10,
         total,
-        pages: Math.ceil(total / query.limit),
+        pages: Math.ceil(total / 10),
       },
     };
   }
@@ -267,7 +268,7 @@ export class HotelsService {
     const hotelDetails = hotel.toObject();
     const reviews = await this.getHotelReviews(hotelId, {
       page: 1,
-      limit: 20,
+      limit: 10,
     });
     if (query?.checkIn || query?.checkOut) {
       if (!query.checkIn || !query.checkOut) {
@@ -278,6 +279,7 @@ export class HotelsService {
         checkOut: query.checkOut,
         guests: query.guests ?? 1,
         numberOfRooms: query.numberOfRooms ?? 1,
+        page: query.page,
       });
       return {
         ...hotelDetails,
@@ -291,13 +293,13 @@ export class HotelsService {
       .exec();
     return {
       ...hotelDetails,
-      rooms,
+      rooms: this.roomPage(rooms, query?.page),
       reviews: reviews.data,
       reviewsPagination: reviews.pagination,
     };
   }
 
-  async getHotelReviews(hotelId: string, query: HotelReviewsQueryDto) {
+  async getHotelReviews(hotelId: string, query: HotelReviewsQueryDto, viewer?: ContentViewer) {
     this.assertObjectId(hotelId, 'hotelId');
     const hotelExists = await this.hotelModel.exists({
       _id: hotelId,
@@ -307,14 +309,20 @@ export class HotelsService {
       throw new NotFoundException('Hotel not found');
     }
 
-    const filter = { hotelId: new Types.ObjectId(hotelId) };
-    const skip = (query.page - 1) * query.limit;
+    const visible = { isHidden: { $ne: true } };
+    const filter = {
+      hotelId: new Types.ObjectId(hotelId),
+      ...(viewer?.role === UserRole.ADMIN ? {} : viewer
+        ? { $or: [visible, { userId: new Types.ObjectId(viewer.userId) }] }
+        : visible),
+    };
+    const skip = (query.page - 1) * 10;
     const [data, total] = await Promise.all([
       this.hotelReviewModel
         .find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(query.limit)
+        .limit(10)
         .exec(),
       this.hotelReviewModel.countDocuments(filter).exec(),
     ]);
@@ -327,9 +335,9 @@ export class HotelsService {
       })),
       pagination: {
         page: query.page,
-        limit: query.limit,
+        limit: 10,
         total,
-        pages: Math.ceil(total / query.limit),
+        pages: Math.ceil(total / 10),
       },
     };
   }
@@ -427,7 +435,8 @@ export class HotelsService {
     return { deleted: true };
   }
 
-  async listAssignedHotels(actor: HotelJwtPayload) {
+  async listAssignedHotels(actor: HotelJwtPayload, page = 1) {
+    if (!Number.isSafeInteger(page) || page < 1) throw new BadRequestException('Invalid page');
     if (actor.role !== UserRole.HOTEL_MODERATOR && actor.role !== UserRole.ADMIN) {
       throw new ForbiddenException('A moderator account is required');
     }
@@ -435,7 +444,8 @@ export class HotelsService {
       actor.role === UserRole.ADMIN
         ? {}
         : actor.assignedProviderId ? { _id: new Types.ObjectId(actor.assignedProviderId) } : { moderatorId: new Types.ObjectId(actor.sub) };
-    return this.hotelModel.find({ ...filter, isActive: true }).exec();
+    return this.hotelModel.find({ ...filter, isActive: true })
+      .sort({ _id: 1 }).skip((page - 1) * 10).limit(10).exec();
   }
 
   async addHotelPhotos(
@@ -483,15 +493,6 @@ export class HotelsService {
     return path;
   }
 
-  async listHotelReservations(
-    hotelId: string,
-    query: HotelReservationsQueryDto,
-    actor: HotelJwtPayload,
-  ) {
-    await this.getHotelForActor(hotelId, actor);
-    return this.hotelBookingsService.listForHotel(hotelId, query.page);
-  }
-
   async getRoomStatus(
     hotelId: string,
     query: HotelRoomStatusQueryDto,
@@ -502,7 +503,8 @@ export class HotelsService {
     if (!period) {
       throw new BadRequestException('Both checkIn and checkOut are required');
     }
-    const rooms = await this.roomModel.find({ hotelId: hotel._id }).exec();
+    const allRooms = await this.roomModel.find({ hotelId: hotel._id }).exec();
+    const rooms = this.roomPage(allRooms, query.page);
     const roomIds = rooms.map((room) => room._id);
     const [availability, claims] = await Promise.all([
       this.availabilityModel.find({ roomId: { $in: roomIds } }).exec(),
@@ -523,6 +525,7 @@ export class HotelsService {
       hotelId,
       checkIn: period.startDate,
       checkOut: period.endDate,
+      pagination: { page: query.page ?? 1, pageSize: 10, total: allRooms.length },
       rooms: rooms.map((room) => {
         const record = availabilityByRoom.get(room._id.toString());
         const roomClaims = claimsByRoom.get(room._id.toString()) ?? [];
@@ -595,6 +598,7 @@ export class HotelsService {
     try {
       room = await this.roomModel.create({
         ...dto,
+        currency: requirePlatformCurrency(dto.currency),
         hotelId: hotel._id,
       });
     } catch (error) {
@@ -628,6 +632,7 @@ export class HotelsService {
     if (!room) {
       throw new NotFoundException('Room not found');
     }
+    if (dto.currency !== undefined) requirePlatformCurrency(dto.currency);
     room.set(dto);
     try {
       return await room.save();
@@ -734,10 +739,16 @@ export class HotelsService {
     }
 
     const nights = (period.endDate.getTime() - period.startDate.getTime()) / DAY_MS;
-    return freeRooms.map((room) => ({
+    return this.roomPage(freeRooms, query.page).map((room) => ({
       ...room.toObject(),
       totalStayPrice: nights * room.pricePerNight,
     }));
+  }
+
+  private roomPage<T extends { roomNumber: string }>(rooms: T[], page = 1): T[] {
+    const start = (page - 1) * 10;
+    return [...rooms].sort((left, right) => left.roomNumber.localeCompare(right.roomNumber))
+      .slice(start, start + 10);
   }
 
   async setRoomBookablePeriods(
@@ -1003,7 +1014,7 @@ export class HotelsService {
   private async updateHotelRating(hotelId: string): Promise<void> {
     const [summary] = await this.hotelReviewModel
       .aggregate([
-        { $match: { hotelId: new Types.ObjectId(hotelId) } },
+        { $match: { hotelId: new Types.ObjectId(hotelId), isHidden: { $ne: true } } },
         {
           $group: {
             _id: null,

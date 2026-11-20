@@ -160,18 +160,21 @@ describe('FlightsService Task 4 integration', () => {
   });
 
   it('cancels provider bookings and sends the returned traveler notifications', async () => {
+    const session = {};
     const bookings = {
-      handleFlightCancellation: jest.fn().mockResolvedValue({
-        affectedBookingIds: ['booking-1', 'booking-2'],
-        refunds: [],
-        notifications: [
-          { userId: 'user-1', bookingId: 'booking-1', bookingReference: 'FL-1', status: 'cancelled', reason: 'flight_cancelled' },
-          { userId: 'user-2', bookingId: 'booking-2', bookingReference: 'FL-2', status: 'expired', reason: 'flight_cancelled' },
-        ],
+      handleFlightCancellation: jest.fn(async (_id, cancelFlight, notifyAffected) => {
+        await cancelFlight(session);
+        await notifyAffected({
+          notifications: [
+            { userId: 'user-1', bookingId: 'booking-1', bookingReference: 'FL-1', status: 'cancelled', reason: 'flight_cancelled' },
+            { userId: 'user-2', bookingId: 'booking-2', bookingReference: 'FL-2', status: 'expired', reason: 'flight_cancelled' },
+          ],
+        }, session);
       }),
     };
     const notifications = { create: jest.fn().mockResolvedValue({}) };
-    const { service } = makeService({ bookings, notifications });
+    const flightModel = { updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }) };
+    const { service } = makeService({ bookings, notifications, flightModel });
     const flight = {
       _id: new Types.ObjectId(),
       flightNumber: 'TP100',
@@ -186,7 +189,8 @@ describe('FlightsService Task 4 integration', () => {
     );
 
     expect(result).toBe(flight);
-    expect(bookings.handleFlightCancellation).toHaveBeenCalledWith(flight._id.toString());
+    expect(bookings.handleFlightCancellation).toHaveBeenCalledWith(flight._id.toString(), expect.any(Function), expect.any(Function));
+    expect(notifications.create.mock.calls.every((call) => call[5] === session)).toBe(true);
     expect(notifications.create).toHaveBeenCalledTimes(2);
     expect(notifications.create.mock.calls.map((call) => call[1])).toEqual([
       'BOOKING_CANCELLED',

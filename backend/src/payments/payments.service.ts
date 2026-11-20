@@ -1,3 +1,6 @@
+import { toStripeAmount } from './stripe-amount';
+import { createHash } from 'node:crypto';
+import { requirePlatformCurrency } from '../common/platform-currency';
 import {
   BadRequestException,
   ConflictException,
@@ -98,10 +101,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private toMinorUnits(amount: number): number {
-    return Math.round(amount * 100);
-  }
-
   // ---------- PAY-02: policies ----------
 
   async getPolicies(type: BookingType, bookingId: string, userId: string) {
@@ -171,6 +170,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const currency = requirePlatformCurrency(booking.currency);
+
     // Reuse an open payment instead of creating a duplicate
     const existing = await this.paymentModel.findOne({
       bookingType: dto.bookingType,
@@ -181,31 +182,34 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return this.retryPayment(userId, existing.id);
     }
 
-    const currency = booking.currency.toLowerCase();
-
-    const payment = new this.paymentModel({
-      userId: new Types.ObjectId(userId),
-      bookingType: dto.bookingType,
-      bookingId: new Types.ObjectId(dto.bookingId),
-      amount: booking.totalAmount,
-      currency: currency.toUpperCase(),
-      stripePaymentIntentId: `pending_${new Types.ObjectId().toHexString()}`,
-    });
+    const bookingId = new Types.ObjectId(dto.bookingId);
+    const paymentId = new Types.ObjectId(createHash('sha256')
+      .update(`payment:${dto.bookingType}:${bookingId}`)
+      .digest('hex').slice(0, 24));
 
     const intent = await stripe.paymentIntents.create({
-      amount: this.toMinorUnits(booking.totalAmount),
-      currency,
+      amount: toStripeAmount(booking.totalAmount, currency),
+      currency: currency.toLowerCase(),
       automatic_payment_methods: { enabled: true },
       metadata: {
-        paymentId: payment.id,
+        paymentId: String(paymentId),
         bookingType: dto.bookingType,
-        bookingId: dto.bookingId,
+        bookingId: String(bookingId),
       },
-    });
+    }, { idempotencyKey: `booking-payment:${paymentId}` });
 
-    payment.stripePaymentIntentId = intent.id;
-    await payment.save();
-
+    const payment = await this.paymentModel.findOneAndUpdate(
+      { _id: paymentId },
+      { $setOnInsert: {
+        userId: new Types.ObjectId(userId),
+        bookingType: dto.bookingType,
+        bookingId,
+        amount: booking.totalAmount,
+        currency,
+        stripePaymentIntentId: intent.id,
+      } },
+      { upsert: true, new: true },
+    );
     return {
       paymentId: payment.id,
       clientSecret: intent.client_secret,
@@ -235,8 +239,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     );
 
     if (intent.status === 'canceled') {
+      requirePlatformCurrency(payment.currency);
       const fresh = await stripe.paymentIntents.create({
-        amount: this.toMinorUnits(payment.amount),
+        amount: toStripeAmount(payment.amount, payment.currency),
         currency: payment.currency.toLowerCase(),
         automatic_payment_methods: { enabled: true },
         metadata: {
@@ -244,15 +249,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           bookingType: payment.bookingType,
           bookingId: payment.bookingId.toString(),
         },
-      });
-      payment.stripePaymentIntentId = fresh.id;
-      payment.status = PaymentStatus.PENDING;
-      payment.failureReason = null;
-      await payment.save();
+      }, { idempotencyKey: `replace-booking-intent:${intent.id}` });
+      await this.paymentModel.updateOne(
+        { _id: payment._id, stripePaymentIntentId: intent.id, status: { $ne: PaymentStatus.SUCCEEDED } },
+        { $set: { stripePaymentIntentId: fresh.id, status: PaymentStatus.PENDING, failureReason: null } },
+      );
       return {
         paymentId: payment.id,
         clientSecret: fresh.client_secret,
-        status: payment.status,
+        status: PaymentStatus.PENDING,
       };
     }
 
@@ -327,20 +332,20 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     for (const payment of payments) {
       try {
         await stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
-      } catch (err) {
+      } catch {
         try {
-          const intent = await stripe.paymentIntents.retrieve(
-            payment.stripePaymentIntentId,
-          );
-          // Already paid: the webhook decides what happens next
-          if (intent.status === 'succeeded') continue;
+          const intent = await stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+          if (intent.status !== 'canceled') continue;
         } catch {
-          // Could not check the intent: fall through and mark it cancelled
+          // Keep the payment eligible for the next sweep.
+          continue;
         }
-        this.logger.warn(`Could not cancel intent: ${(err as Error).message}`);
       }
-      payment.status = PaymentStatus.CANCELLED;
-      await payment.save();
+      await this.paymentModel.updateOne(
+        { _id: payment._id, stripePaymentIntentId: payment.stripePaymentIntentId,
+          status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] } },
+        { $set: { status: PaymentStatus.CANCELLED } },
+      );
     }
   }
 
@@ -378,6 +383,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    if (intent.currency.toUpperCase() !== payment.currency ||
+        intent.amount_received !== toStripeAmount(payment.amount, payment.currency)) {
+      throw new ConflictException('Stripe amount or currency does not match the booking payment');
+    }
     const alreadyRecorded = payment.status === PaymentStatus.SUCCEEDED;
 
     try {
@@ -403,41 +412,47 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (!alreadyRecorded) {
-      payment.status = PaymentStatus.SUCCEEDED;
-      payment.failureReason = null;
-      await payment.save();
-
-      await this.notifications.create(
-        payment.userId,
-        NotificationType.BOOKING_CONFIRMED,
-        'Booking confirmed',
-        `Your payment of ${payment.amount} ${payment.currency} was received and your booking is confirmed.`,
-        {
-          bookingId: payment.bookingId,
-          bookingType: payment.bookingType,
-          paymentId: payment.id,
-        },
-      );
+      await this.paymentModel.db.transaction(async (session) => {
+        const update = await this.paymentModel.updateOne(
+          { _id: payment._id, status: { $ne: PaymentStatus.SUCCEEDED } },
+          { $set: { status: PaymentStatus.SUCCEEDED, failureReason: null } },
+          { session },
+        );
+        if (!update.modifiedCount) return;
+        await this.notifications.create(
+          payment.userId,
+          NotificationType.BOOKING_CONFIRMED,
+          'Booking confirmed',
+          `Your payment of ${payment.amount} ${payment.currency} was received and your booking is confirmed.`,
+          { bookingId: payment.bookingId, bookingType: payment.bookingType, paymentId: payment.id },
+          session,
+        );
+      });
     }
   }
 
   private async onPaymentFailed(intent: Stripe.PaymentIntent) {
-    const payment = await this.paymentModel.findOne({
-      stripePaymentIntentId: intent.id,
+    const payment = await this.paymentModel.findOne({ stripePaymentIntentId: intent.id });
+    if (!payment || payment.status !== PaymentStatus.PENDING) return;
+
+    await this.paymentModel.db.transaction(async (session) => {
+      const result = await this.paymentModel.updateOne(
+        { _id: payment._id, stripePaymentIntentId: intent.id, status: PaymentStatus.PENDING },
+        { $set: {
+          status: PaymentStatus.FAILED,
+          failureReason: intent.last_payment_error?.message ?? 'Payment failed',
+        } },
+        { session },
+      );
+      if (!result.modifiedCount) return;
+      await this.notifications.create(
+        payment.userId,
+        NotificationType.PAYMENT_FAILED,
+        'Payment failed',
+        'Your payment did not go through. You can retry before your booking hold expires.',
+        { bookingId: payment.bookingId, bookingType: payment.bookingType },
+        session,
+      );
     });
-    if (!payment || payment.status === PaymentStatus.SUCCEEDED) return;
-
-    payment.status = PaymentStatus.FAILED;
-    payment.failureReason =
-      intent.last_payment_error?.message ?? 'Payment failed';
-    await payment.save();
-
-    await this.notifications.create(
-      payment.userId,
-      NotificationType.PAYMENT_FAILED,
-      'Payment failed',
-      'Your payment did not go through. You can retry before your booking hold expires.',
-      { bookingId: payment.bookingId, bookingType: payment.bookingType },
-    );
   }
 }

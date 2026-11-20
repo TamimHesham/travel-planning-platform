@@ -1,3 +1,6 @@
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
+import { requirePlatformCurrency } from '../common/platform-currency';
 import {
   BadRequestException,
   ConflictException,
@@ -24,6 +27,7 @@ const HOLD_MINUTES = 10;
 const DAY_MS = 86_400_000;
 const FLIGHT_COLLECTION = 'flights';
 const AIRLINE_COLLECTION = 'airlines';
+const AIRLINE_CANCELLATION_POLICY_COLLECTION = 'airlinecancellationpolicies';
 type RecordValue = Record<string, any>;
 type FlightSegmentContext = {
   source: RecordValue;
@@ -109,6 +113,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
     @InjectModel(FlightSeatClaim.name) private readonly claimModel: Model<FlightSeatClaim>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -155,6 +160,20 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     if (source.isActive === false || source.active === false || ['inactive', 'deactivated'].includes(String(source.status ?? '').toLowerCase())) {
       throw new ConflictException('This airline is not accepting bookings');
     }
+
+    const savedPolicy = await this.connection
+      .collection(AIRLINE_CANCELLATION_POLICY_COLLECTION)
+      .findOne(
+        { airlineId: new Types.ObjectId(String(airlineId)) },
+        { session },
+      );
+    if (savedPolicy) {
+      const tiers = record(savedPolicy).tiers;
+      return { tiers: Array.isArray(tiers) ? tiers : [] };
+    }
+
+    // Keep reading legacy embedded values for airlines created before policies
+    // moved to the dedicated airlinecancellationpolicies collection.
     const policy = source.cancellationPolicy ?? source.cancellationTiers ?? record(source.policies).cancellationPolicy ?? record(source.policies).cancellationTiers ?? null;
     return policy ? record(policy) : null;
   }
@@ -259,8 +278,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         }
         const outboundDeparture = segments[0].snapshot.departureAtUtc as Date;
         this.validatePassengers(dto.passengers, outboundDeparture);
-        const currency = segments[0].snapshot.currency;
-        if (segments.some((segment) => segment.snapshot.currency !== currency)) throw new ConflictException('All trip segments must use the same platform currency');
+        const currency = requirePlatformCurrency(segments[0].snapshot.currency);
+        for (const segment of segments) requirePlatformCurrency(segment.snapshot.currency);
 
         const normalizedPassengers = dto.passengers.map((passenger) => {
           const extraBags = passenger.extraBags ?? 0;
@@ -275,6 +294,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         const infants = normalizedPassengers.filter((passenger) => passenger.passengerType === FlightPassengerType.INFANT);
         let totalPrice = 0;
         for (const segment of segments) {
+          await this.connection.collection(FLIGHT_COLLECTION).updateOne(
+            { _id: segment.snapshot.flightId }, { $set: { hasBooking: true }, $inc: { bookingFence: 1 } }, { session },
+          );
           if (seatPassengers.length > segment.totalSeats) throw new ConflictException('Passenger count exceeds the cabin capacity');
           const activeClaims = await this.claimModel.find({
             flightId: segment.snapshot.flightId,
@@ -388,13 +410,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     } finally { await session.endSession(); }
   }
 
-  async expireHolds() {
-    const stale = await this.bookingModel.find({ status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } }).select('_id').lean().exec();
+  async expireHolds(userId?: string) {
+    const stale = await this.bookingModel.find({ ...(userId ? { userId: validObjectId(userId) } : {}), status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } }).select('_id').lean().exec();
     const expiredBookingIds: string[] = [];
     for (const item of stale) {
       const session = await this.connection.startSession();
       try {
-        await session.withTransaction(async () => {
+        const expiredId = await session.withTransaction(async () => {
           const expired = await this.bookingModel.findOneAndUpdate(
             { _id: item._id, status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } },
             { $set: { status: FlightBookingStatus.EXPIRED, holdExpiresAt: null } },
@@ -402,9 +424,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           ).select('_id').lean().exec();
           if (expired) {
             await this.claimModel.deleteMany({ bookingId: expired._id }, { session });
-            expiredBookingIds.push(String(expired._id));
+            return String(expired._id);
           }
         });
+        if (expiredId) expiredBookingIds.push(expiredId);
       } finally { await session.endSession(); }
     }
     return { expiredBookingIds };
@@ -419,10 +442,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async refreshUserBookings(userId: string) {
-    await this.bookingModel.updateMany(
-      { userId: validObjectId(userId), status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $lte: new Date() } },
-      { $set: { status: FlightBookingStatus.EXPIRED, holdExpiresAt: null } },
-    );
+    await this.expireHolds(userId);
     await this.completeArrivedBookings();
   }
 
@@ -495,19 +515,29 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         booking.cancellationReason = 'user_cancelled';
         await booking.save({ session });
         await this.claimModel.deleteMany({ bookingId: booking._id }, { session });
+        await this.notifications.create(
+          userId, NotificationType.BOOKING_CANCELLED, 'Flight booking cancelled',
+          `Your flight booking ${booking.bookingReference} was cancelled.`,
+          { bookingId: booking._id, bookingReference: booking.bookingReference },
+          session,
+        );
         result = { booking: booking.toObject(), refundAmount: booking.refundAmount, refundStatus: booking.refundStatus };
       });
       return result;
     } finally { await session.endSession(); }
   }
 
-  /** Task 2 calls this after persisting a provider-initiated flight cancellation. */
-  async handleFlightCancellation(flightId: string) {
+  async handleFlightCancellation(
+    flightId: string,
+    cancelFlight?: (session: ClientSession) => Promise<unknown>,
+    notifyAffected?: (impact: RecordValue, session: ClientSession) => Promise<void>,
+  ) {
     const flightObjectId = validObjectId(flightId);
     const session = await this.connection.startSession();
     try {
       let result: RecordValue = { flightId, affectedBookingIds: [], refunds: [] };
       await session.withTransaction(async () => {
+        await cancelFlight?.(session);
         const bookings = await this.bookingModel.find({
           $or: [{ flightId: flightObjectId }, { 'segments.flightId': flightObjectId }],
           status: { $in: [FlightBookingStatus.PENDING_PAYMENT, FlightBookingStatus.CONFIRMED] },
@@ -542,6 +572,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             reason: 'flight_cancelled',
           })),
         };
+        await notifyAffected?.(result, session);
       });
       return result;
     } finally { await session.endSession(); }
@@ -585,6 +616,11 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       });
       return result;
     } finally { await session.endSession(); }
+  }
+
+  async hasBooking(flightId: string): Promise<boolean> {
+    const id = validObjectId(flightId);
+    return !!await this.bookingModel.exists({ $or: [{ flightId: id }, { 'segments.flightId': id }] });
   }
 
   /** Task 2 must enforce moderator-to-airline ownership before calling this method. */
@@ -643,7 +679,11 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         booking.status,
       ]);
     }
-    return rows.map((row) => row.map((field) => `"${String(field ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    return rows.map((row) => row.map((field) => {
+      const value = String(field ?? '');
+      const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+      return `"${safe.replace(/"/g, '""')}"`;
+    }).join(',')).join('\r\n');
   }
 
   /** Member 5 calls this only after a verified successful Stripe webhook. */

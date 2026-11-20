@@ -2,14 +2,10 @@ import cookieParser from 'cookie-parser';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import * as dns from 'node:dns';
 
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  // Development workaround for MongoDB Atlas DNS resolution.
-  dns.setServers(['8.8.8.8']);
-
   // rawBody is required to verify Stripe webhook signatures
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());

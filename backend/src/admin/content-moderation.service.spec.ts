@@ -55,6 +55,7 @@ function setup(type = ModeratedContentType.POST) {
   };
   const users = { findById: jest.fn().mockResolvedValue(actor) };
   const reader = {
+    apply: jest.fn().mockResolvedValue(undefined),
     listOpenReports: jest
       .fn()
       .mockResolvedValue({ items: [report], total: 11 }),
@@ -370,18 +371,18 @@ describe('GEN-10 report resolution and direct-action planning', () => {
       }),
     ).rejects.toBeInstanceOf(BadGatewayException);
   });
-  it('blocks actual report resolution and direct writes without claiming audit success', async () => {
+  it('applies validated report and direct moderation actions', async () => {
     const { service, report, content } = setup();
     await expect(
       service.resolveReport(actorId, { reportId, decision: 'dismiss' }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    ).resolves.toMatchObject({ decision: 'dismiss' });
     await expect(
       service.moderateContent(actorId, {
         contentType: 'post',
         contentId,
         decision: 'hide',
       }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    ).resolves.toMatchObject({ decision: 'hide' });
     expect(report.status).toBe('open');
     expect(content.state).toBe('available');
   });

@@ -9,7 +9,7 @@ export class CreateReportDto {
   @IsEnum(ReportTargetType)
   targetType: ReportTargetType;
 
-  @ApiProperty({ description: 'Id of the post or comment being reported' })
+  @ApiProperty({ description: 'ID of the post, comment, review or itinerary being reported' })
   @IsMongoId()
   targetId: string;
 

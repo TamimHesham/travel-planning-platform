@@ -6,6 +6,8 @@ export type ReportDocument = HydratedDocument<Report>;
 export enum ReportTargetType {
   POST = 'post',
   COMMENT = 'comment',
+  REVIEW = 'review',
+  ITINERARY = 'itinerary',
 }
 
 export enum ReportStatus {

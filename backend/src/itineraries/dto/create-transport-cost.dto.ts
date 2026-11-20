@@ -1,6 +1,7 @@
 
 import {
   IsEnum,
+  IsMongoId,
   IsString,
   IsNotEmpty,
   IsNumber,
@@ -33,8 +34,14 @@ export class CreateTransportCostDto {
   transportMode: TransportMode;
 
   @ApiProperty({ example: '2026-11-12' })
+  @IsOptional()
   @IsDateString()
-  date: string;
+  date?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  dayId?: string;
 
   @ApiProperty({ example: 45, minimum: 0 })
   @IsNumber()

@@ -1,25 +1,36 @@
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../common/image-upload';
+import { CurrentContentViewer, OptionalJwtAuthGuard } from '../blog/auth-bridge';
+import type { ContentViewer } from '../blog/auth-bridge';
 
 import {
   Body,
   Controller,
   Delete,
+  DefaultValuePipe,
+  ParseIntPipe,
   Get,
   Param,
   Patch,
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
 
 import {
   ApiCookieAuth,
+  ApiConsumes,
+  ApiBody,
   ApiOperation,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryAuthGuard } from './guards/itinerary-auth.guard';
@@ -35,9 +46,9 @@ import { CreateBudgetEntryDto } from './dto/create-budget-entry.dto';
 import { UpdateBudgetEntryDto } from './dto/update-budget-entry.dto';
 import { CreateTransportCostDto } from './dto/create-transport-cost.dto';
 import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
-import { CreateActivityImageDto } from './dto/create-activity-image.dto';
 import { SearchFlightsDto } from '../flights/dto/search-flights.dto';
 import { SearchHotelsDto } from '../hotels/dto/search-hotels.dto';
+import { PublicItinerarySearchDto } from './dto/public-itinerary-search.dto';
 import { ItinerarySearchFlightsDto } from './dto/itinerary-search-flights.dto';
 import { ItinerarySearchHotelsDto } from './dto/itinerary-search-hotels.dto';
 
@@ -62,16 +73,32 @@ export class PublicItinerariesController {
 
   @Get('search')
   @ApiOperation({ summary: 'Search public itineraries' })
-  @ApiQuery({ name: 'country', required: false })
-  search(@Query('country') country?: string) {
-    return this.itinerariesService.findPublicItineraries(country);
+  search(@Query() query: PublicItinerarySearchDto) {
+    return this.itinerariesService.findPublicItineraries(query);
   }
 
   @Get()
   @ApiOperation({ summary: 'List public itineraries' })
-  @ApiQuery({ name: 'country', required: false })
-  findPublic(@Query('country') country?: string) {
-    return this.itinerariesService.findPublicItineraries(country);
+  findPublic(@Query() query: PublicItinerarySearchDto) {
+    return this.itinerariesService.findPublicItineraries(query);
+  }
+
+  @Get('media/:filename')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Serve an activity image from a visible itinerary' })
+  async serveImage(@Param('filename') name: string, @Res() response: Response, @CurrentContentViewer() viewer?: ContentViewer) {
+    const path = await this.itinerariesService.getActivityImage(name, viewer);
+    response.setHeader('Cache-Control', 'private, no-store');
+    return response.sendFile(path);
+  }
+
+  @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: 'Get a publicly shared itinerary by ID',
+  })
+  findPublicById(@Param('id') id: string, @CurrentContentViewer() viewer?: ContentViewer) {
+    return this.itinerariesService.findPublicById(id, viewer);
   }
 }
 
@@ -104,8 +131,8 @@ export class ItinerariesController {
 
   @Get()
   @ApiOperation({ summary: 'List my itineraries' })
-  findAll(@Req() req: AuthenticatedRequest) {
-    return this.itinerariesService.findAll(req.user.userId);
+  findAll(@Req() req: AuthenticatedRequest, @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
+    return this.itinerariesService.findAll(req.user.userId, page);
   }
 
   // Register specific routes before :id routes
@@ -120,7 +147,7 @@ export class ItinerariesController {
   getBudgetSummary(
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,
-    @Query('currency') currency: string = 'USD',
+    @Query('currency') currency?: string,
   ) {
     return this.itinerariesService.getBudgetSummary(
       id,
@@ -397,20 +424,23 @@ export class ItinerariesController {
   // ==========================================
 
   @Post(':id/days/:dayId/activities/:activityId/images')
-  @ApiOperation({ summary: 'Add image to activity' })
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiOperation({ summary: 'Upload a JPG or PNG activity image (ITN-12, GEN-08)' })
   addActivityImage(
     @Param('id') id: string,
     @Param('dayId') dayId: string,
     @Param('activityId') activityId: string,
     @Req() req: AuthenticatedRequest,
-    @Body() dto: CreateActivityImageDto,
+    @UploadedFile() file: Express.Multer.File,
   ) {
     return this.itinerariesService.addActivityImage(
       id,
       dayId,
       activityId,
       req.user.userId,
-      dto,
+      file,
     );
   }
 
@@ -431,18 +461,6 @@ export class ItinerariesController {
       req.user.userId,
     );
   }
-
-
-
-  @Get(':id')
-  @ApiOperation({
-    summary: 'Get a publicly shared itinerary by ID',
-  })
-  findPublicById(@Param('id') id: string) {
-    return this.itinerariesService.findPublicById(id);
-  }
-
-
 
   // ITN: Search flights for an itinerary
 @Get(':id/flights')

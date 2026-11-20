@@ -1,3 +1,5 @@
+import { UsersModule } from '../users/users.module';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -22,6 +24,8 @@ import {
 @Module({
   imports: [
     AuthModule,
+    ReferenceDataModule,
+    UsersModule,
     FlightsModule,
     HotelsModule,
     MongooseModule.forFeature([

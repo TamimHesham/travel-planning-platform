@@ -43,7 +43,7 @@ const connection = {
   collection: forbidden,
   startSession: forbidden,
 };
-const audit = { create: forbidden };
+const audit = { create: forbidden, record: jest.fn(async () => ({})) };
 @Module({
   providers: [{ provide: UsersService, useValue: users }],
   exports: [UsersService],
@@ -196,7 +196,7 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     ]);
     expect(JSON.stringify(response.body)).not.toContain('private-');
     expect(fixture.store.find).toHaveBeenCalledWith({ status: 'pending' });
-    expect(fixture.store.sort).toHaveBeenCalledWith({ createdAt: -1 });
+    expect(fixture.store.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
   });
   it('applies owner type filter and page offset before fixed10 limiting', async () => {
     const response = await get({
@@ -231,10 +231,11 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     expect((await get().expect(200)).body.items[0].reporterId).toBeNull();
   });
   it.each(['review', 'itinerary'])(
-    'explicitly blocks unsupported %s reports',
+    'lists %s reports',
     async (contentType) => {
-      await get({ contentType }).expect(503);
-      expect(fixture.store.find).not.toHaveBeenCalled();
+      fixture.store.rows[20].targetType = contentType;
+      const response = await get({ contentType }).expect(200);
+      expect(response.body.items).toEqual([expect.objectContaining({ contentType })]);
     },
   );
   it.each([
@@ -267,19 +268,22 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     expect(JSON.stringify(response.body)).not.toContain('private-content');
   });
   it.each(['dismiss', 'hide', 'delete'])(
-    'keeps %s report resolution blocked without owner writes or success audits',
+    'resolves and audits a report with %s',
     async (decision) => {
-      const before = JSON.stringify(fixture.store.rows);
-      await resolve(decision).expect(503);
-      expect(JSON.stringify(fixture.store.rows)).toBe(before);
+      await resolve(decision).expect(200);
+      expect(fixture.store.rows[0].status).toBe(decision === 'dismiss' ? 'dismissed' : decision === 'hide' ? 'hidden' : 'deleted');
+      expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: decision }), fixture.session);
+      expect(fixture.content.moderate).toHaveBeenCalledTimes(decision === 'dismiss' ? 0 : 1);
+      await resolve(decision).expect(409);
     },
   );
   it.each(['post', 'comment', 'review', 'itinerary'])(
-    'blocks direct %s hide/delete without visibility bypass',
+    'moderates and audits %s directly',
     async (type) => {
-      await direct(type, 'hide').expect(503);
-      await direct(type, 'delete').expect(503);
-      expect(fixture.model.findById).not.toHaveBeenCalled();
+      await direct(type, 'hide').expect(200);
+      await direct(type, 'delete').expect(200);
+      expect(audit.record).toHaveBeenCalledTimes(2);
+      expect(fixture.content.moderate).toHaveBeenCalledTimes(2);
     },
   );
   it.each(['approve', 'unhide', ''])(
@@ -305,13 +309,11 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     const response = await resolve().expect(502);
     expect(JSON.stringify(response.body)).not.toContain('private');
   });
-  it('never attempts a transaction/audit even when those dependencies would fail', async () => {
-    // connection.startSession and audit.create are throwing doubles. Block before
-    // either is called; no real atomic mutation or rollback capability is claimed.
-    await resolve('dismiss').expect(503);
-    await direct('comment', 'delete').expect(503);
-    expect(connection.startSession).not.toHaveBeenCalled();
-    expect(audit.create).not.toHaveBeenCalled();
+  it('leaves the report open when audit persistence fails', async () => {
+    audit.record.mockRejectedValueOnce(new Error('audit unavailable'));
+    await resolve('dismiss').expect(500);
+    expect(fixture.store.rows[0].status).toBe('pending');
+    await resolve('dismiss').expect(200);
   });
   it.each([
     '/api/admin/reports',
@@ -354,7 +356,7 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     users.updateLastActivity.mockResolvedValue(false);
     await get().expect(401);
   });
-  it('documents actual report success and only error responses for blocked actions', () => {
+  it('documents successful report and direct moderation operations', () => {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().build(),
@@ -368,8 +370,7 @@ describe('GEN-10 actual guarded HTTP, real ReportsService and offline persistenc
     ]) {
       const op = doc.paths[path].patch!;
       expect(op.security).toContainEqual({ access_token: [] });
-      expect(op.responses).toHaveProperty('503');
-      expect(op.responses).not.toHaveProperty('200');
+      expect(op.responses).toHaveProperty('200');
     }
     expect(doc.components?.schemas?.OpenReportResponseDto).toBeDefined();
     expect(JSON.stringify(doc.paths['/api/admin/reports'])).not.toContain(

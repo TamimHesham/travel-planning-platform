@@ -11,6 +11,10 @@ import {
   BadRequestException,
   UseGuards,
   Req,
+  Res,
+  DefaultValuePipe,
+  ParseIntPipe,
+  Query,
   ForbiddenException,
 } from '@nestjs/common';
 
@@ -20,7 +24,8 @@ import { AirlinesService } from './airlines.service';
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { AssignModeratorDto } from './dto/assign-moderator.dto';
-import { airlineUploadOptions } from './config/airline-upload.config';
+import { imageUploadOptions } from '../common/image-upload';
+import { ApiBody, ApiConsumes, ApiOperation } from '@nestjs/swagger';
 import { UpsertCancellationPolicyDto } from './dto/cancellation-policy.dto';
 
 import { UsersService } from '../users/users.service';
@@ -31,6 +36,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 
 import { UserRole } from '../users/schemas/user.schema';
 import { Request } from 'express';
+import type { Response } from 'express';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -57,11 +63,17 @@ export class AirlinesController {
 
   // Public: View all airlines
   @Get()
-  findAll() {
-    return this.airlinesService.findAll();
+  findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
+    return this.airlinesService.findAll(page);
   }
 
   // Public: View one airline
+  @Get('media/:filename')
+  @ApiOperation({ summary: 'Serve the current uploaded airline logo (GEN-08)' })
+  async serveLogo(@Param('filename') filename: string, @Res() response: Response) {
+    return response.sendFile(await this.airlinesService.getLogoPath(filename));
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.airlinesService.findOne(id);
@@ -102,7 +114,10 @@ export class AirlinesController {
   @Post(':id/logo')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
-  @UseInterceptors(FileInterceptor('file', airlineUploadOptions))
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions))
+  @ApiOperation({ summary: 'Replace the assigned airline logo (FLT-01, GEN-08)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
   uploadLogo(
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
@@ -114,9 +129,7 @@ export class AirlinesController {
       throw new BadRequestException('Airline logo is required');
     }
 
-    const logoUrl = `/uploads/airlines/${file.filename}`;
-
-    return this.airlinesService.updateLogo(id, logoUrl);
+    return this.airlinesService.uploadLogo(id, file);
   }
 
   @Get(':id/cancellation-policy')

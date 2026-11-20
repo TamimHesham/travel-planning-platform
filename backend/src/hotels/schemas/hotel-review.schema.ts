@@ -5,6 +5,9 @@ export type HotelReviewDocument = HydratedDocument<HotelReview>;
 
 @Schema({ timestamps: true })
 export class HotelReview {
+  @Prop({ default: false })
+  isHidden: boolean;
+
   @Prop({
     type: Types.ObjectId,
     ref: 'Hotel',

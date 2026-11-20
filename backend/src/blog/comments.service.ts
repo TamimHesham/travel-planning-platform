@@ -1,6 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { ContentViewer } from './auth-bridge';
+import { UserRole } from '../users/schemas/user.schema';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { paginate } from './blog.service';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 import { PaginationDto } from './dto/query-posts.dto';
@@ -32,15 +35,21 @@ export class CommentsService {
     return comment;
   }
 
-  async listForPost(postId: string, query: PaginationDto) {
+  async listForPost(postId: string, query: PaginationDto, viewer?: ContentViewer) {
     const post = await this.postModel.findOne({
       _id: postId,
       status: PostStatus.PUBLISHED,
-      isHidden: false,
     });
-    if (!post) throw new NotFoundException('Post not found');
+    const admin = viewer?.role === UserRole.ADMIN;
+    if (!post || (post.isHidden && !admin && String(post.author) !== viewer?.userId))
+      throw new NotFoundException('Post not found');
     const { page, limit, skip } = paginate(query);
-    const filter = { post: post._id, isHidden: false };
+    const filter = {
+      post: post._id,
+      ...(admin ? {} : viewer
+        ? { $or: [{ isHidden: false }, { author: viewer.userId }] }
+        : { isHidden: false }),
+    };
     const [data, total] = await Promise.all([
       this.commentModel
         .find(filter)
@@ -75,21 +84,20 @@ export class CommentsService {
     return { message: 'Comment deleted' };
   }
 
-  async adminHide(commentId: string) {
-    const comment = await this.commentModel.findByIdAndUpdate(
-      commentId,
+  async adminHide(commentId: string, session: ClientSession) {
+    const comment = await this.commentModel.findOneAndUpdate(
+      { _id: commentId, isHidden: { $ne: true } },
       { isHidden: true },
-      { new: true },
+      { new: true, session },
     );
-    if (!comment) throw new NotFoundException('Comment not found');
-    return comment;
+    if (!comment) throw new ConflictException('Comment no longer available to hide');
+    await this.decrementCount(comment, session);
   }
 
-  async adminDelete(commentId: string) {
-    const comment = await this.commentModel.findById(commentId);
+  async adminDelete(commentId: string, session: ClientSession) {
+    const comment = await this.commentModel.findById(commentId).session(session);
     if (!comment) throw new NotFoundException('Comment not found');
-    await this.deleteAndCount(comment);
-    return { message: 'Comment deleted' };
+    await this.deleteAndCount(comment, session);
   }
 
   private async findOwned(commentId: string, userId: string) {
@@ -101,11 +109,16 @@ export class CommentsService {
     return comment;
   }
 
-  private async deleteAndCount(comment: CommentDocument) {
-    await comment.deleteOne();
+  private async deleteAndCount(comment: CommentDocument, session?: ClientSession) {
+    await comment.deleteOne({ session });
+    if (!comment.isHidden) await this.decrementCount(comment, session);
+  }
+
+  private async decrementCount(comment: CommentDocument, session?: ClientSession) {
     await this.postModel.updateOne(
       { _id: comment.post, commentsCount: { $gt: 0 } },
       { $inc: { commentsCount: -1 } },
+      { session },
     );
   }
 }

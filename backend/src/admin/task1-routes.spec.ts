@@ -6,6 +6,15 @@ import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { HotelsController } from '../hotels/hotels.controller';
+import { HotelsService } from '../hotels/hotels.service';
+import {
+  ItinerariesController,
+  PublicItinerariesController,
+} from '../itineraries/itineraries.controller';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
 import { ProviderBookingsController } from './provider-bookings.controller';
@@ -36,10 +45,54 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
   const reset = jest.fn<any>();
   const record = jest.fn<any>();
   const endSession = jest.fn<any>();
+  const publicId = new Types.ObjectId();
+  const privateId = new Types.ObjectId();
+  const itineraries = [
+    { _id: publicId, ownerId: adminId, isPublic: true },
+    { _id: privateId, ownerId: adminId, isPublic: false },
+  ];
+
   beforeAll(async () => {
+    const itineraryModel = {
+      findOne(filter: {
+        _id: Types.ObjectId;
+        ownerId?: Types.ObjectId;
+        isPublic?: boolean;
+      }) {
+        const exec = async () => {
+          const item = itineraries.find(
+            (item) =>
+              item._id.equals(filter._id) &&
+              (filter.ownerId === undefined ||
+                item.ownerId === String(filter.ownerId)) &&
+              (filter.isPublic === undefined ||
+                item.isPublic === filter.isPublic),
+          );
+          return item && { ...item, toObject: () => item };
+        };
+        return { select: () => ({ exec }), exec };
+      },
+    };
+    const itinerariesService = new ItinerariesService(
+      itineraryModel as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { findById: async () => null } as never,
+    );
     const module = await Test.createTestingModule({
-      controllers: [AdminController, ProviderBookingsController],
+      controllers: [
+        AdminController,
+        ProviderBookingsController,
+        HotelsController,
+        PublicItinerariesController,
+        ItinerariesController,
+      ],
       providers: [
+        JwtAuthGuard,
+        { provide: HotelsService, useValue: {} },
+        { provide: ItinerariesService, useValue: itinerariesService },
         ...[
           RegisteredUserStatusService,
           ModeratorProviderStatusService,
@@ -57,8 +110,8 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
         {
           provide: UsersService,
           useValue: {
-            findById: async () => ({
-              _id: new Types.ObjectId(adminId),
+            findById: async (id: string) => ({
+              _id: new Types.ObjectId(id),
               role,
               status: active ? UserStatus.ACTIVE : UserStatus.SUSPENDED,
               tokenVersion: 0,
@@ -71,7 +124,10 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
         {
           provide: JwtService,
           useValue: {
-            verifyAsync: async () => ({ sub: adminId, tokenVersion: 0 }),
+            verifyAsync: async (token: string) => ({
+              sub: token === 'unrelated' ? targetId : adminId,
+              tokenVersion: 0,
+            }),
           },
         },
         { provide: AdminService, useValue: { listAccounts } },
@@ -118,6 +174,11 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
         forbidNonWhitelisted: true,
       }),
     );
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    );
+    SwaggerModule.setup('api/docs', app, document);
     await app.init();
   });
   beforeEach(() => {
@@ -191,6 +252,63 @@ describe('Task 1 live HTTP wiring with isolated dependencies', () => {
       expect.objectContaining({ action: 'suspend' }),
     );
   });
+  it('serves public itinerary details to guests and protects private details', async () => {
+    const http = request(app.getHttpServer());
+    await http.get(`/api/itineraries/public/${publicId}`).expect(200);
+    await http.get(`/api/itineraries/public/${privateId}`).expect(404);
+    await http.get(`/api/itineraries/${privateId}`).expect(401);
+    role = UserRole.TRAVELER;
+    await http
+      .get(`/api/itineraries/${privateId}`)
+      .set('Cookie', 'access_token=test')
+      .expect(200);
+    await http
+      .get(`/api/itineraries/${privateId}`)
+      .set('Cookie', 'access_token=unrelated')
+      .expect(404);
+    await http
+      .get(`/api/itineraries/${publicId}`)
+      .set('Cookie', 'access_token=unrelated')
+      .expect(404);
+  });
+
+  it('serves Swagger with one hotel reservation operation and both itinerary detail routes', async () => {
+    const http = request(app.getHttpServer());
+    await http.get('/api/docs').expect(200);
+    const { body } = await http.get('/api/docs-json').expect(200);
+    expect(
+      Object.keys(body.paths).filter((path) =>
+        /^\/api\/hotels\/\{[^}]+\}\/reservations$/.test(path),
+      ),
+    ).toEqual(['/api/hotels/{id}/reservations']);
+    expect(body.paths['/api/itineraries/public/{id}'].get.summary).toBe(
+      'Get a publicly shared itinerary by ID',
+    );
+    expect(body.paths['/api/itineraries/{id}'].get.summary).toBe(
+      'Get my itinerary by ID',
+    );
+  });
+
+  it('allows administrators and rejects guests, travelers and airline moderators for hotel inspections', async () => {
+    const http = request(app.getHttpServer());
+    const path = `/api/hotels/${providerId}/reservations`;
+    await http.get(path).expect(401);
+    for (const unauthorizedRole of [
+      UserRole.TRAVELER,
+      UserRole.AIRLINE_MODERATOR,
+    ]) {
+      role = unauthorizedRole;
+      await http.get(path).set('Cookie', 'access_token=test').expect(403);
+    }
+    expect(listBookings).not.toHaveBeenCalled();
+    role = UserRole.ADMIN;
+    await http.get(path).set('Cookie', 'access_token=test').expect(200);
+    expect(listBookings).toHaveBeenCalledWith(expect.anything(), {
+      type: 'hotel',
+      providerId,
+    });
+  });
+
   it('limits hotel moderator inspection to the assigned provider', async () => {
     role = UserRole.HOTEL_MODERATOR;
     assignedProviderId = new Types.ObjectId().toString();

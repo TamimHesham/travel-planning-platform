@@ -28,6 +28,12 @@ export enum SortOrder {
 }
 
 export class SearchFlightsDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  page?: number;
+
   @IsString()
   @Matches(/^[A-Za-z]{3}$/, {
     message: 'Departure airport must be a three-letter IATA code',

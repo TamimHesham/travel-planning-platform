@@ -1,3 +1,4 @@
+import { toStripeAmount } from '../payments/stripe-amount';
 import {
   BadRequestException,
   Inject,
@@ -209,6 +210,7 @@ export class RefundsService implements OnModuleInit, OnModuleDestroy {
     }
 
     const refund = new this.refundModel({
+      _id: payment._id,
       userId: payment.userId,
       paymentId: payment._id,
       bookingType: payment.bookingType,
@@ -224,7 +226,7 @@ export class RefundsService implements OnModuleInit, OnModuleDestroy {
       const stripeRefund = await this.stripe.refunds.create(
         {
           payment_intent: payment.stripePaymentIntentId,
-          amount: Math.round(amount * 100),
+          amount: toStripeAmount(amount, payment.currency),
           metadata: { bookingId: payment.bookingId.toString() },
         },
         { idempotencyKey: `refund_${payment.id}` },
@@ -235,7 +237,14 @@ export class RefundsService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`Stripe refund failed: ${(err as Error).message}`);
       refund.status = RefundStatus.FAILED;
     }
-    await refund.save();
+    try {
+      await refund.save();
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === 11000) {
+        return this.refundModel.findById(refund._id);
+      }
+      throw error;
+    }
 
     if (informBooking) {
       await this.gateways[payment.bookingType].markRefundStatus(
@@ -279,10 +288,11 @@ export class RefundsService implements OnModuleInit, OnModuleDestroy {
       if (status !== refund.status) {
         refund.status = status;
         await refund.save();
-        await this.gateways[refund.bookingType].markRefundStatus(
-          refund.bookingId.toString(),
-          status,
-        );
+        const gateway = this.gateways[refund.bookingType];
+        const booking = await gateway.getBookingForPayment(refund.bookingId.toString());
+        if (booking?.status === 'cancelled' && booking.refundStatus === RefundStatus.PENDING) {
+          await gateway.markRefundStatus(refund.bookingId.toString(), status);
+        }
         await this.notifyRefund(refund);
       }
     } catch (err) {
