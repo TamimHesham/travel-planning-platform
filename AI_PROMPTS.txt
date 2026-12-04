@@ -2071,3 +2071,307 @@ above are based on the team's confirmation and GitHub contribution
 history. They document task ownership. The individual AI-use details
 for Ziad and Yousef were unavailable when these credits were added.
 =====================================================
+
+=====================================================
+MILESTONE 2 — FRONTEND FOUNDATION AND AUTHENTICATION
+=====================================================
+
+Student: Tameem Hesham
+
+Role: Team Leader — Milestone 2 tasks GEN-17 (frontend setup, app shell
+and shared UI) and ACC-04 (authentication screens)
+
+AI Tool: Claude (Anthropic), used through claude.ai with the Figma,
+GitHub and MongoDB Atlas connectors
+
+Documentation Period: December 2 – December 4, 2026
+
+NOTE:
+Prompt descriptions summarize the main requests made during multi-turn
+conversations. They are not verbatim copies of individual messages.
+AI-generated code and suggestions were reviewed, run locally and tested
+in the browser before being committed.
+
+=====================================================
+ENTRY M2-01 — ANALYSING THE MILESTONE 2 REQUIREMENTS AND THE FIGMA DESIGN
+==========================================
+
+Date: December 2, 2026
+
+AI Tool: Claude
+
+Related Area: Requirements Analysis and UI Design
+
+Prompt Summary:
+
+"Analyse the Milestone 2 description, the reviewed requirements sheet and
+our Figma file. The design only has the main demo screen. Check which
+screens are still missing for the requirements and build them in Figma
+in the same visual style, so the whole frontend can follow one design."
+
+AI Contribution:
+
+* Read the project description PDF and the requirements spreadsheet
+  (103 mandatory requirements) and listed the screens each one needs.
+* Inspected the existing Figma design ("Travel Website" layer) for its
+  colours, typography, spacing and components.
+* Built the remaining screens as a clickable prototype layer
+  ("roam prototype (final)") with a role switcher, covering guest,
+  traveller, airline moderator, hotel moderator and admin views.
+* Revised the prototype where it conflicted with the reviewed rules
+  (10-minute holds, child and infant fares, refund tiers in days).
+* Produced a requirement-to-screen coverage table.
+
+Implementation:
+
+The prototype was reviewed role by role in Figma and used as the
+reference design for the Next.js frontend.
+
+=====================================================
+ENTRY M2-02 — LOCAL ENVIRONMENT, DATABASE ACCESS AND SECRETS
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Environment Configuration and Security
+
+Prompt Summary:
+
+"Verify you can reach our Milestone 1 Atlas cluster and database. Check
+that no keys are inside the Milestone 1 code. Explain what we need from
+Stripe and how to configure the environment safely."
+
+AI Contribution:
+
+* Connected to the Atlas project through the MongoDB connector with
+  read-only access and confirmed the travel_planning database, its
+  collections and reference-data counts.
+* Pointed out that the Atlas IP access list allowed 0.0.0.0/0.
+* Scanned the Milestone 1 archive and git history for committed secrets
+  (none found).
+* Confirmed the Stripe test secret key and publishable key belong to the
+  same Stripe account, and that the exchange-rate key works.
+* Recommended keeping keys only in git-ignored backend/.env and
+  frontend/.env.local, and rotating the keys after the milestone because
+  they had been shared in chat.
+* Recommended testing against a separate Atlas database
+  (travel_planning_m2test) so test data does not mix with the team's
+  data.
+
+Implementation:
+
+frontend/.env.example documents the frontend variables without values.
+The real keys were only placed in ignored local files.
+
+=====================================================
+ENTRY M2-03 — NEXT.JS 16 PROJECT SETUP AND ARCHITECTURE
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Frontend Architecture
+
+Prompt Summary:
+
+"Create the Next.js frontend in frontend/ and connect it to our NestJS
+backend. Follow the milestone rules on rendering, and keep the session
+in the existing httpOnly cookies."
+
+AI Contribution:
+
+* Scaffolded Next.js 16 (App Router, TypeScript, Tailwind CSS v4) and
+  read the bundled Next.js 16 documentation for breaking changes
+  (middleware renamed to proxy.ts, cacheComponents, route segment
+  config).
+* Added a same-origin rewrite (/api/* → backend) in next.config.ts so
+  the browser sends the backend's httpOnly access/refresh cookies
+  without any token in JavaScript (ACC-19).
+* Wrote server helpers: serverGet (dynamic SSR that forwards the
+  visitor's cookie) and publicGet (cached, revalidated fetch for ISR
+  pages).
+* Proposed the rendering strategy: ISR for public content pages,
+  dynamic SSR for searches and private pages, client components for
+  interactive forms. Documented it in frontend/README.md.
+* Configured ESLint, with a written reason for each rule that was
+  adjusted.
+
+Implementation:
+
+The setup builds with `npm run build` and runs with `npm run dev` on
+port 3001 next to the backend on port 3000.
+
+=====================================================
+ENTRY M2-04 — APP SHELL AND SHARED UI COMPONENTS
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: User Interface
+
+Prompt Summary:
+
+"Turn the Figma prototype's layout and components into reusable React
+components: the sidebar, the header with the notification bell and
+account menu, and the shared form and feedback components."
+
+AI Contribution:
+
+* Implemented the role-based sidebar, header, notification bell with
+  unread count, account menu, help panel, skip link and footer.
+* Built the shared UI kit: buttons, form fields with inline errors,
+  modal with focus trap and Escape to close, confirmation dialog,
+  badges, tables, tabs, pagination, and empty / loading / error states
+  (GEN-02 – GEN-05).
+* Split plain style tokens (styles.ts) from client components (ui.tsx)
+  after a runtime error showed that Server Components cannot call
+  functions exported from a client module.
+* Added not-found, error and forbidden pages.
+
+Implementation:
+
+The components match the Figma prototype and are shared by every page.
+
+=====================================================
+ENTRY M2-05 — API CLIENT, SESSION HANDLING AND ROUTE PROTECTION
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Authentication and Security (Frontend)
+
+Prompt Summary:
+
+"Write the API client and session logic. Expired access tokens should
+refresh automatically. Guests must be sent to sign in and returned to
+the same page, and users on the wrong role should be blocked."
+
+AI Contribution:
+
+* Wrote lib/api.ts: requests with credentials, one automatic
+  POST /api/auth/refresh retry after a 401, and readable backend error
+  messages, including field-level validation details.
+* Wrote the auth context, which loads the user only from
+  GET /api/auth/me, and a 30-minute inactivity sign-out (ACC-06).
+* Wrote proxy.ts: guests on protected pages go to /login?next=…, and a
+  signed-in user on another role's pages goes to /forbidden. The code
+  notes that this is only a UX layer and the backend guards remain the
+  real boundary (ACC-10, ACC-11).
+* Added a backend change to main.ts: CORS for FRONTEND_URL with
+  credentials.
+
+Implementation:
+
+Route protection was checked for every role, including a moderator
+trying to open traveller pages, which redirects to /forbidden.
+
+=====================================================
+ENTRY M2-06 — AUTHENTICATION SCREENS
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Authentication and Accounts
+
+Prompt Summary:
+
+"Build the register, sign-in and temporary-password screens on top of
+the Milestone 1 auth API, showing the backend's own error messages."
+
+AI Contribution:
+
+* Register: first and last name, email, password with live rules
+  (8+ characters, a letter and a digit), required terms checkbox,
+  inline errors from the backend, automatic sign-in afterwards (ACC-01).
+* Sign in: generic invalid-credentials message, lockout and suspended
+  messages from the backend, an "expired session" banner, and a
+  redirect to the role's home page or the requested page
+  (ACC-04, ACC-05, ACC-06, ACC-10).
+* Forced change of a temporary password on first sign-in, followed by
+  signing in again (ACC-07a).
+
+Implementation:
+
+Tested with traveller, moderator and admin accounts, including a
+suspended account and a newly created moderator with a temporary
+password.
+
+=====================================================
+ENTRY M2-07 — TESTING AND BUG FIXING
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Testing and Quality Assurance
+
+Prompt Summary:
+
+"Test everything end to end so nothing breaks when the code is merged.
+While testing manually I found that typing in pop-up forms lost focus
+after every letter; find the cause and fix it."
+
+AI Contribution:
+
+* Ran the backend test suite (42 suites, 952 tests passing) and the
+  frontend type check, lint and production build.
+* Wrote browser tests (Playwright with Chrome) for sign in, register,
+  forced password change, suspended accounts and role redirects.
+* Ran a sweep of every page as every role on desktop and phone screen
+  sizes, checking for crashes, console errors, server errors and
+  horizontal overflow.
+* Diagnosed the focus bug: the Modal component re-ran its focus effect
+  on every render, because callers passed a new onClose function each
+  time. Fixed it by keeping onClose in a ref so the effect runs once.
+* Changed the tests to type letter by letter like a real user, so this
+  kind of bug is caught automatically, and re-ran every field in every
+  form and dialog.
+
+Implementation:
+
+The modal fix is in components/ui.tsx. After the fix, all checks passed
+with no crashes or errors.
+
+=====================================================
+ENTRY M2-08 — LOCAL TEST SETUP AND STRIPE WEBHOOKS
+==========================================
+
+Date: December 4, 2026
+
+AI Tool: Claude
+
+Related Area: Development Environment
+
+Prompt Summary:
+
+"Give me exact steps to run and test the whole project on my machine
+against a separate test database, including Stripe webhooks."
+
+AI Contribution:
+
+* Wrote step-by-step instructions: backend .env, separate test database
+  name in the Atlas URI, reference-data and admin seeds, and frontend
+  .env.local.
+* Wrote a demo-data script (demo_seed.py) that creates airlines, flights,
+  hotels, rooms and test accounts through the public API.
+* Explained Stripe CLI webhook forwarding and solved two setup errors:
+  the newer CLI needs `--events payment_intent.succeeded,
+  payment_intent.payment_failed`, and a duplicated `sk_test_` prefix
+  in the key caused a 401.
+
+Implementation:
+
+The project was run and tested locally on Windows against the separate
+test database, with Stripe test-mode payments confirmed by the webhook.
+
+=====================================================
