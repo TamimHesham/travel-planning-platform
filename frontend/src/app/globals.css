@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --breakpoint-md: 50rem;
+}
+
+html { scroll-behavior: smooth; }

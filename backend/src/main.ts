@@ -9,6 +9,12 @@ async function bootstrap() {
   // rawBody is required to verify Stripe webhook signatures
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
+  // The Next.js frontend normally proxies /api/* (same origin), but direct
+  // browser calls from the configured frontend origin are allowed too.
+  app.enableCors({
+    origin: (process.env.FRONTEND_URL ?? 'http://localhost:3001').split(',').map((o) => o.trim()),
+    credentials: true,
+  });
   app.setGlobalPrefix('api');
 
   app.useGlobalPipes(

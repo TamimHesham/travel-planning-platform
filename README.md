@@ -5,11 +5,13 @@ GIU — Software Project I
 
 ## Project Overview
 
-A collaborative travel planning and booking platform developed using NestJS and MongoDB.
+A collaborative travel planning and booking platform developed using NestJS, MongoDB and Next.js.
 
 ## Technology Stack
 
 * Backend: NestJS, TypeScript, Node.js
+* Frontend: Next.js 16 (App Router), React, Tailwind CSS
+* Payments: Stripe (test mode)
 * Database: MongoDB
 * API Documentation: Swagger
 * Version Control: Git and GitHub
@@ -19,7 +21,7 @@ A collaborative travel planning and booking platform developed using NestJS and 
 ```text
 travel-planning-platform/
 ├── backend/       # NestJS backend
-├── frontend/      # Frontend application (to be added)
+├── frontend/      # Next.js frontend (Milestone 2) — see frontend/README.md
 ├── docs/          # Project documentation (to be added)
 └── README.md
 ```
@@ -80,6 +82,18 @@ npm run start:dev
 The backend runs on port 3000 by default. Open Swagger at
 `http://localhost:3000/api/docs` or fetch the OpenAPI document at
 `http://localhost:3000/api/docs-json`.
+
+### 6. Run the frontend (Milestone 2)
+
+```bash
+stripe listen --forward-to localhost:3000/api/payments/webhook   # put the whsec_ in backend/.env
+cd frontend
+cp .env.example .env.local        # add the pk_test_ publishable key
+npm ci
+npm run dev                       # http://localhost:3001
+```
+
+Full details, environment variables and rendering decisions: [frontend/README.md](frontend/README.md).
 
 ### Milestone 1 demonstration
 
@@ -194,4 +208,4 @@ Manual API checks passed for:
 ### Verification notes
 
 Run the full backend suite and the live demonstration before release.
-The frontend and email-based account recovery are deferred.
+Email-based account recovery is deferred.
