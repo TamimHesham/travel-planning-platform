@@ -2375,3 +2375,122 @@ The project was run and tested locally on Windows against the separate
 test database, with Stripe test-mode payments confirmed by the webhook.
 
 =====================================================
+
+
+=====================================================
+ENTRY M2-09 — HOTEL ROOM SELECTION AND BOOKING
+=====================================================
+
+Date: December 8, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Hotel Booking Frontend (HTL-16 – HTL-18)
+
+Prompt Summary:
+
+"Help me implement the hotel room selection and booking frontend using Next.js, React and TypeScript. Allow travelers to select multiple rooms, allocate adults and children to each room, calculate the total stay price dynamically and proceed to checkout. Follow the existing project architecture, shared UI components and reviewed requirements."
+
+AI Contribution:
+
+Explained the TypeScript interfaces for room information and guest allocations.
+
+Provided guidance on managing multiple selected rooms using React state.
+
+Explained guest allocation logic and room capacity restrictions, including children's ages from 0 to 17.
+
+Reviewed the dynamic total price calculation based on selected rooms and the number of nights.
+
+Explained the integration with the POST /hotel-bookings endpoint.
+
+Reviewed authentication checks, loading states and API error handling.
+
+Explained redirection to the shared checkout page after successful reservation creation.
+
+Identified validation and integration considerations.
+
+Implementation:
+
+RoomPicker.tsx contains the room selection, guest allocation, price calculation and booking initiation functionality.
+
+The component was integrated into the existing frontend and merged into develop through pull request #27.
+
+=====================================================
+ENTRY M2-10 — HOTEL RATINGS AND REVIEW MANAGEMENT
+===================================================== 
+
+
+
+Date: December 8, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Hotel Reviews Frontend (HTL-23 – HTL-24)
+
+Prompt Summary:
+
+"Help me implement the hotel ratings and reviews frontend. Travelers should be able to submit a rating from 1 to 5 stars with an optional written review of up to 1000 characters, edit their existing review and delete it with confirmation. Display hotel reviews with author names, dates, star ratings and pagination. Reuse the existing API client and shared UI components."
+
+AI Contribution:
+
+Explained the separation of review display and review management into reusable React components.
+
+Provided guidance on interactive star ratings and review form state management.
+
+Reviewed CRUD operations using GET, POST, PATCH and DELETE requests.
+
+Explained how to identify an existing review using the reservation ID.
+
+Reviewed the character limit, loading states and API error handling.
+
+Explained review pagination and the rendering of ratings, author names and creation dates.
+
+Reviewed the deletion confirmation mechanism.
+
+Explained integration with the shared reporting and admin moderation components.
+
+Reviewed the use of useState, useEffect and useCallback.
+
+Implementation:
+
+HotelReviews.tsx displays hotel reviews, ratings and pagination.
+
+ReviewBox.tsx handles review creation, editing and deletion through the backend API.
+
+Both components were integrated into the existing frontend and merged into develop through pull request #28.
+
+Functional testing and dependency verification remain necessary. 
+
+
+
+=====================================================
+ENTRY M2-11 — HOTEL BOOKING AND REVIEWS DEBUGGING/UPDATING 
+=====================================================  
+
+
+Date: December 9, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Frontend Debugging and Validation
+
+Prompt Summary:
+
+"Can u help me to review the hotel booking and review components for potential bugs and edge cases. Check whether changing room selections or guest allocations can cause incorrect occupancy or pricing. Also check the review submission logic, API error handling and loading states. Suggest improvements without changing the existing project architecture or backend API contracts."
+
+AI Contribution:
+
+- Identified a potential mismatch between the requested guest count and the total number of allocated guests.
+- Reviewed room capacity validation when adding adults and children.
+- Reviewed the price calculation when rooms are selected or deselected.
+- Checked the booking button's loading state and duplicate submission prevention.
+- Identified a limitation in searching a maximum of 10 pages for an existing review.
+- Reviewed error handling for failed booking and review API requests.
+- Recommended additional validation and edge-case testing before final deployment.
+
+Implementation:
+
+The existing RoomPicker.tsx and ReviewBox.tsx components were reviewed for validation issues and potential edge cases. Recommended improvements require implementation and functional testing before they can be marked as resolved.
+
+
+
