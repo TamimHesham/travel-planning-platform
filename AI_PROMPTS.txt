@@ -3023,13 +3023,13 @@ AI Contribution:
 * Read both PR.md files to get the branch names, titles and descriptions.
 * Created feature/FLT-01-provider-dashboards from develop with the 14 files and committed it.
 * Created feature/ACC-13-admin from develop with the 6 files and committed it.
-* Opened PR #36 (FLT-01: Airline and hotel moderator dashboards) and PR #37 (ACC-13: Admin dashboard) into develop.
+* Opened the first pull requests into develop (#36 and #37). The student then closed them and reopened the same branches as PR #39 (FLT-01: Airline and hotel moderator dashboards) and PR #38 (ACC-13: Admin dashboard).
 
 Implementation:
 
-PR #36 adds the airline moderator pages (frontend/src/app/(main)/airline) and the hotel moderator pages (frontend/src/app/(main)/hotel-admin), plus two backend fixes: the cancellation policy lookup matches by ObjectId, and AdminModule is registered after Flights/Hotels so /api/flights/reports/bookings is not captured by /api/flights/:id/bookings.
+PR #39 adds the airline moderator pages (frontend/src/app/(main)/airline) and the hotel moderator pages (frontend/src/app/(main)/hotel-admin), plus two backend fixes: the cancellation policy lookup matches by ObjectId, and AdminModule is registered after Flights/Hotels so /api/flights/reports/bookings is not captured by /api/flights/:id/bookings.
 
-PR #37 adds the admin pages under frontend/src/app/(main)/admin: overview, accounts, providers, bookings, reports and audit log.
+PR #38 adds the admin pages under frontend/src/app/(main)/admin: overview, accounts, providers, bookings, reports and audit log.
 
 Every added file is reviewed by the student before it is merged. Both PRs are open as work in progress, and the student will continue editing the branches before merge.
 
