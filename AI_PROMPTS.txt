@@ -2494,3 +2494,287 @@ The existing RoomPicker.tsx and ReviewBox.tsx components were reviewed for valid
 
 
 
+ENTRY M2-09 — ACCOUNT MANAGEMENT AND NOTIFICATIONS
+==========================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Accounts and Notifications (ACC-08, ACC-09, ACC-12,
+GEN-01)
+
+Prompt Summary:
+
+"Inspect the existing frontend and the backend users and notifications
+modules, then build the profile and notifications pages. Users should
+be able to edit their name, phone number and preferred currency with
+the email kept read-only, change their password, and, for travellers,
+deactivate the account after typing DEACTIVATE. The notifications page
+should show read and unread items, let users mark one or all as read,
+page through older notifications, open the related booking or story,
+and keep the unread count in the header in sync. Check every backend
+endpoint and rule before writing the code for it."
+
+AI Contribution:
+
+Completed so far (inspection only, no code written):
+
+* Inspected the frontend architecture: the API client, auth and toast
+  providers, shared UI components and style tokens, the password-rule
+  component and temporary-password screen, the app shell and the
+  route protection in proxy.ts.
+* Inspected the backend contracts this feature depends on:
+  GET and PATCH /api/users/profile, PATCH /api/users/change-password,
+  DELETE /api/users/profile, GET /api/reference-data/currencies, and
+  the notifications list, unread-count, mark-one and mark-all
+  endpoints, together with their DTOs, schemas and services.
+
+Planned (not yet implemented):
+
+* Profile: a profile page with personal details (first name, last
+  name, phone number, preferred currency) and a read-only email.
+  Client-side validation will follow the backend rules (names up to
+  50 characters, phone of 7 to 15 digits with an optional leading +).
+  An empty phone number needs special handling, because the backend
+  rejects an empty string. The currency list will load every page of
+  the reference data, not only the first.
+* Password change: current, new and confirmation fields, reusing the
+  existing password-rule component from the sign-in screens. The
+  backend ends the session after a successful change, so the user
+  will be signed in again with the new password, as the existing
+  temporary-password screen does.
+* Account deactivation: shown only to travellers, behind a
+  confirmation dialog that requires typing DEACTIVATE. The backend
+  blocks deactivation while confirmed bookings are upcoming (409);
+  that message will be shown in the dialog. A successful deactivation
+  signs the user out.
+* Notifications: a paginated list (10 per page) with loading, error,
+  empty and list states, and unread items marked both visually and
+  for screen readers.
+* Read actions: mark one notification or all of them as read, with an
+  error message if a request fails. After each change the page will
+  fire the header's existing "notifications-changed" event so the
+  unread count updates immediately.
+* Navigation: notifications about a booking will link to /trips until
+  a booking-detail page exists. Story links will be added only if the
+  backend provides a post identifier; the inspected backend does not
+  currently provide one.
+
+Implementation:
+
+Status: Planned. No application code has been written for this entry.
+
+Planned files: frontend/src/app/(main)/profile/page.tsx,
+frontend/src/app/(main)/profile/ProfileForms.tsx,
+frontend/src/app/(main)/notifications/page.tsx and
+frontend/src/app/(main)/notifications/NotificationList.tsx.
+
+Verification has not been run yet. Planned checks: frontend lint and
+production build, and manual browser checks against the backend on the
+separate test database. Actual results will be recorded here.
+
+=====================================================
+ENTRY M2-10 — DISCOVER AND FLIGHT SEARCH
+==========================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Discover and Flight Search (FLT-11, FLT-12, FLT-15,
+GEN-06)
+
+Prompt Summary:
+
+"Build the Discover homepage and the flight search. The homepage needs
+a hero section, a flight and hotel search widget, destination cards
+from our reference data, and the traveller's next confirmed booking.
+Flight search should support one-way and round trips, airport
+selection with a swap button, adults, children and infants with a
+limit of 9 travellers, and an optional cabin. Results must be rendered
+on the server on every request and show local times, duration, price
+per seat, baggage and seats left. Round trips are chosen in two steps,
+and users can filter by price and airline, sort and page through
+results. Check every backend contract before writing the code for it."
+
+AI Contribution:
+
+Completed so far (inspection only, no code written):
+
+* Inspected the frontend helpers and rules this feature depends on:
+  server-side fetch helpers, the reference-data helper, formatting
+  helpers, shared types, the rendering strategy in the frontend README
+  and the booking-flow routes reserved in proxy.ts.
+* Inspected the backend search contract: GET /api/flights/search takes
+  the airports, departure date, trip type, return date, cabin,
+  passenger counts, price range, sort field, sort order and page. A
+  one-way search returns a list of up to 10 flights. A round trip
+  returns separate outbound and inbound lists.
+* Inspected the related backend contracts: hotel search parameters,
+  the flight and hotel booking lists, the flight booking creation
+  request, and the paginated reference-data endpoints.
+
+Planned (not yet implemented):
+
+* Search query management: a shared helper that reads the search from
+  the URL, applies safe defaults and limits, and builds both the page
+  URL and the backend request, so every search can be bookmarked and
+  shared.
+* Passenger rules: at least one adult and no more infants than adults,
+  as the backend requires. The limit of 9 travellers is not enforced
+  by the backend, so the frontend will enforce it. Infants travel on a
+  lap, so seat availability counts adults and children only.
+* Search widget: Flights and Hotels tabs, airport selects with a swap
+  button, dates, a traveller and cabin picker, and validation before
+  searching (different airports, no past dates, a valid return date).
+  The hotel tab will use the backend's hotel search parameters (city,
+  check-in, check-out, guests, number of rooms).
+* Discover homepage: hero section, the search widget, destination
+  cards built from reference cities with their country and an
+  attraction, and links to flight and hotel searches. Reference data
+  is returned 10 records per page, so every page needs to be loaded.
+  The next confirmed booking will be chosen from the traveller's
+  flight and hotel bookings, filtered to "confirmed", because the
+  "upcoming" group also includes bookings still waiting for payment.
+* Flight results: server-rendered on every request, with airline and
+  flight number, times local to each airport, a next-day indicator,
+  duration, price per seat, included baggage and a low-seats warning.
+* Two-step round trip: pick the outbound flight, then the return, with
+  an option to change the outbound choice. A booking needs each
+  selected flight and its cabin. The proposed destination after
+  selection is a flight details route (/flights/[id]). That route does
+  not exist yet, and both the route and its parameters remain
+  proposals until they are implemented and confirmed.
+* Filters and sorting: minimum and maximum price (the minimum cannot
+  exceed the maximum), airline filter, sorting by price, departure
+  time or duration, pagination, and an empty state with a reset
+  option.
+
+Implementation:
+
+Status: Planned. No application code has been written for this entry.
+
+Planned files: frontend/src/app/(main)/page.tsx,
+frontend/src/app/(main)/flights/page.tsx,
+frontend/src/app/(main)/flights/FlightFilters.tsx,
+frontend/src/components/search/TripSearch.tsx and
+frontend/src/lib/flightQuery.ts.
+
+Verification has not been run yet. Planned checks: frontend lint and
+production build, and manual browser checks against the backend on the
+separate test database. Actual results will be recorded here.
+
+=====================================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Profile Management (ACC-09)
+
+Prompt Summary:
+
+"Create the profile page using the existing frontend architecture. Integrate the profile forms component and follow the existing Next.js page structure and metadata conventions."
+
+AI Contribution:
+
+Page Structure: Created the profile page using the existing Next.js App Router structure.
+
+Component Integration: Integrated the ProfileForms component to provide the profile settings interface.
+
+Page Metadata: Added page metadata with the title "Profile".
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/profile/page.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Profile Management and Account Security (ACC-08, ACC-09)
+
+Prompt Summary:
+
+"Implement the profile forms component using the existing frontend components, providers and API helpers. Users should be able to update their personal information and preferred currency while keeping their email read-only. Include password change functionality using the existing password rules and traveller account deactivation with typed confirmation."
+
+AI Contribution:
+
+Profile Data Management: Implemented profile retrieval through GET /api/users/profile and profile updates through PATCH /api/users/profile. Added editable first name, last name and phone number fields while keeping the email address read-only.
+
+Currency Preferences: Integrated the reference-data currencies endpoint to retrieve available currency options and added preferred currency selection with the profile settings.
+
+Form Validation: Added required-field validation for first and last names, phone-number format validation, and trimming of profile values before submission.
+
+Password Management: Implemented current password, new password and confirmation fields. Reused the existing password-rule component and added validation to ensure the new password meets the required rules and matches its confirmation.
+
+Account Deactivation: Added traveller-only account deactivation with a confirmation modal requiring the user to type DEACTIVATE. Connected the action to DELETE /api/users/profile.
+
+Authentication and Feedback: Integrated the existing authentication and toast providers. Added profile reload after successful updates, password form reset after successful changes, and logout followed by navigation after successful account deactivation.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/profile/ProfileForms.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Notifications Management (ACC-12)
+
+Prompt Summary:
+
+"Create the notifications page using the existing frontend architecture. Integrate the notification list component and follow the existing Next.js page structure and metadata conventions."
+
+AI Contribution:
+
+Page Structure: Created the notifications page using the existing Next.js App Router structure.
+
+Component Integration: Integrated the NotificationList component to handle notification retrieval and display.
+
+Page Metadata: Added page metadata with the title "Notifications".
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/notifications/page.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Notifications and General Navigation (ACC-12, GEN-01)
+
+Prompt Summary:
+
+"Implement the notification list using the existing API client and shared UI components. Display read and unread notifications, support pagination, allow users to mark individual notifications or all notifications as read, and provide navigation to related bookings or stories using available notification metadata. Synchronize the unread notification count in the application header."
+
+AI Contribution:
+
+Notification Retrieval: Integrated GET /api/notifications to retrieve notifications using the current page number. Added state management for the notification data, total records and page size.
+
+Pagination: Integrated the existing Pagination component, calculating the total number of pages from the notification count and page size. Added page changes that trigger notification retrieval.
+
+Read and Unread Display: Implemented different visual styling for read and unread notifications. Added an unread indicator and screen-reader text identifying unread items.
+
+Read Management: Implemented individual notification read actions through PATCH /api/notifications/:id/read and mark-all-as-read through PATCH /api/notifications/read-all.
+
+Notification Navigation: Added navigation to related blog posts using post identifiers and to flight or hotel trips using booking identifiers and booking-type metadata.
+
+Header Synchronization: Dispatched the notifications-changed browser event after read actions to notify the application header that the unread notification count should be refreshed.
+
+Interface States: Integrated loading skeletons, an empty-state message and an error state with a retry action. Used the existing date formatting helper to display notification timestamps.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/notifications/NotificationList.tsx
+
+=====================================================
