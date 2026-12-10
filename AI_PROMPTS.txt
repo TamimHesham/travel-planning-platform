@@ -2997,6 +2997,33 @@ File: frontend/src/lib/flightQuery.ts
 =====================================================
 
 =====================================================
+MILESTONE 2 — MEMBER 4 FRONTEND AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-17, FLT-19, FLT-21
+
+Prompt Summary:
+
+"I asked for help completing my assigned flight details, cabin choice, and passenger details frontend work using the project's existing repository and the provided implementation files. I also asked for the first assigned PR to be prepared for review against develop."
+
+AI Contribution:
+
+* Reviewed the milestone task distribution and PR instructions to identify the first assigned PR.
+* Applied the five supplied implementation files to the feature branch: the airline cancellation-policy endpoint, flight details page, cabin picker, passenger form, and booking page.
+* Prepared the pull request using the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the supplied implementation to `feature/FLT-19-flight-passengers` and prepare pull request #32 for review. I have not merged the pull request. I will review and test the implementation before it is merged.
+
+=====================================================
 MILESTONE 2 — MEMBER 4 CHECKOUT AND PAYMENT AI USAGE
 =====================================================
 
