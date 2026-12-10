@@ -132,6 +132,12 @@ export class AirlinesController {
     return this.airlinesService.uploadLogo(id, file);
   }
 
+  /** FLT-17 / PAY-02: travellers (and guests) must see the policy before booking. */
+  @Get(':id/public-cancellation-policy')
+  getPublicCancellationPolicy(@Param('id') airlineId: string) {
+    return this.airlinesService.findCancellationPolicy(airlineId);
+  }
+
   @Get(':id/cancellation-policy')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
