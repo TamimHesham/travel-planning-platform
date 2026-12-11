@@ -2492,7 +2492,46 @@ Implementation:
 
 The existing RoomPicker.tsx and ReviewBox.tsx components were reviewed for validation issues and potential edge cases. Recommended improvements require implementation and functional testing before they can be marked as resolved.
 
+=====================================================
+ENTRY M2-12 - HOTEL SEARCH AND HOTEL DETAILS
+=====================================================
 
+Date: December 11, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Hotel Search Frontend (HTL-02, HTL-11, HTL-12, HTL-15)
+
+Prompt Summary:
+
+"Help me review and document the hotel search and hotel details frontend using Next.js and the existing backend API. The functionality includes searching for hotels by city, check-in and check-out dates, number of guests and rooms. Review price and rating filters, sorting, pagination, room availability, hotel details, cancellation policies and error handling."
+
+AI Contribution:
+
+- Reviewed the server-side rendering approach for hotel search results.
+- Reviewed the use of URL search parameters to maintain search criteria and filters.
+- Reviewed minimum and maximum price validation.
+- Reviewed sorting by price and guest ratings.
+- Reviewed pagination and empty search results.
+- Reviewed date handling, guest limits, room limits and stay duration calculations.
+- Reviewed hotel image placeholders.
+- Reviewed integration with the existing backend API, room availability and hotel reviews.
+
+Implementation:
+
+HotelFilters.tsx handles price filters, guest rating filters and sorting.
+
+hotels/page.tsx displays hotel search results, pricing, pagination and empty states.
+
+hotels/[id]/page.tsx displays hotel details, available rooms, reviews and hotel policies.
+
+HotelPhoto.tsx provides reusable hotel images and placeholders.
+
+hotelQuery.ts handles search parameters, date defaults and stay duration calculations.
+
+All five files were submitted through the feature/HTL-11-hotel-search pull request targeting develop.
+
+Functional testing and dependency verification remain necessary.
 
 ENTRY M2-09 — ACCOUNT MANAGEMENT AND NOTIFICATIONS
 ==========================================
@@ -2995,6 +3034,97 @@ Status: Implemented.
 File: frontend/src/lib/flightQuery.ts
 
 =====================================================
+
+=====================================================
+MILESTONE 2 — MEMBER 4 FRONTEND AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-17, FLT-19, FLT-21
+
+Prompt Summary:
+
+"I asked for help completing my assigned flight details, cabin choice, and passenger details frontend work using the project's existing repository and the provided implementation files. I also asked for the first assigned PR to be prepared for review against develop."
+
+AI Contribution:
+
+* Reviewed the milestone task distribution and PR instructions to identify the first assigned PR.
+* Applied the five supplied implementation files to the feature branch: the airline cancellation-policy endpoint, flight details page, cabin picker, passenger form, and booking page.
+* Prepared the pull request using the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the supplied implementation to `feature/FLT-19-flight-passengers` and prepare pull request #32 for review. I have not merged the pull request. I will review and test the implementation before it is merged.
+
+=====================================================
+MILESTONE 2 — MEMBER 4 CHECKOUT AND PAYMENT AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-22, FLT-23, PAY-01, PAY-02, PAY-04
+
+Prompt Summary:
+
+"I asked for help completing my assigned checkout and payment frontend work using the project's existing repository and the provided implementation files, and preparing PR06 against develop. I also asked for an AI usage entry in the same first-person style as the previous PR."
+
+AI Contribution:
+
+* Reviewed the PR06 instructions and identified the three checkout files.
+* Applied the shared checkout component, checkout route page, and segment-times helper to `feature/FLT-22-flight-payment`.
+* Prepared pull request #33 with the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the provided checkout and payment implementation and prepare pull request #33 for review. It depends on the flight details and passenger PR. I have not merged it. I will review and test the implementation before it is merged.
+
+=====================================================
+ENTRY M2-13 - MY TRIPS, BOOKING DETAILS AND REFUNDS
+=====================================================
+
+Date: December 11, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Booking Management Frontend (FLT-25, FLT-26, HTL-20, HTL-21, PAY-03, GEN-11)
+
+Prompt Summary:
+
+"Help me review and document the My Trips and booking management frontend using Next.js and the existing backend API. Review the display of flight bookings and hotel reservations, upcoming, past and cancelled bookings, pagination, booking details, passenger information, room allocations, cancellation policies, refund status, e-ticket downloads and pending payments."
+
+AI Contribution:
+
+- Reviewed the server-side rendering approach for displaying user-specific bookings.
+- Reviewed the separation of flight bookings and hotel reservations.
+- Reviewed booking status tabs, status badges and pagination.
+- Reviewed dynamic routing for flight and hotel booking details.
+- Reviewed the display of passenger information, baggage, room allocations and booking prices.
+- Reviewed the cancellation confirmation mechanism and refund quote integration.
+- Reviewed refund amounts, percentages and status displays.
+- Reviewed e-ticket downloads and pending payment functionality.
+- Reviewed loading states, API error handling and booking data refresh after cancellation.
+
+Implementation:
+
+trips/page.tsx displays flight bookings and hotel reservations with status tabs, booking summaries and pagination.
+
+trips/[type]/[id]/page.tsx handles dynamic routing and booking type validation.
+
+TripDetail.tsx displays booking details, passenger information, room allocations, payment information, cancellation quotes, refund status and e-ticket downloads.
+
+All three files were submitted through the feature/FLT-25-my-flight-bookings pull request targeting develop.
+Functional testing and dependency verification remain necessary.
 
 ============================================================
 ENTRY M2-20 — PROVIDER AND ADMIN DASHBOARD PULL REQUESTS (PR 15 AND PR 16)
