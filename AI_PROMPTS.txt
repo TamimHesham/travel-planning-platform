@@ -3125,3 +3125,50 @@ TripDetail.tsx displays booking details, passenger information, room allocations
 
 All three files were submitted through the feature/FLT-25-my-flight-bookings pull request targeting develop.
 Functional testing and dependency verification remain necessary.
+
+============================================================
+ENTRY M2-20 — PROVIDER AND ADMIN DASHBOARD PULL REQUESTS (PR 15 AND PR 16)
+============================================================
+
+Date: December 10, 2026
+
+Developer: Youssef
+
+AI Tool: Claude
+
+Related Requirements:
+PR 15: FLT-01, FLT-03 – FLT-06, FLT-08, FLT-09, FLT-29, HTL-01, HTL-03 – HTL-06, HTL-08 – HTL-10, HTL-22
+PR 16: ACC-13 – ACC-17, GEN-07, GEN-10
+
+Prompt Summary:
+
+"Create the branch from PR.md off develop, copy everything inside the files folder into the repo root, commit with the title from PR.md, push, and open a pull request into develop with the title and description from PR.md. Don't merge it. Repeat from develop for the second PR."
+
+Source of Code:
+
+The dashboard files were provided in the team package (one folder per PR, each with a PR.md and a files folder). They were not generated in this session.
+
+AI Contribution:
+
+* Read both PR.md files to get the branch names, titles and descriptions.
+* Created feature/FLT-01-provider-dashboards from develop with the 14 files and committed it.
+* Created feature/ACC-13-admin from develop with the 6 files and committed it.
+* Opened the first pull requests into develop (#36 and #37). The student then closed them and reopened the same branches as PR #39 (FLT-01: Airline and hotel moderator dashboards) and PR #38 (ACC-13: Admin dashboard).
+
+Implementation:
+
+PR #39 adds the airline moderator pages (frontend/src/app/(main)/airline) and the hotel moderator pages (frontend/src/app/(main)/hotel-admin), plus two backend fixes: the cancellation policy lookup matches by ObjectId, and AdminModule is registered after Flights/Hotels so /api/flights/reports/bookings is not captured by /api/flights/:id/bookings.
+
+PR #38 adds the admin pages under frontend/src/app/(main)/admin: overview, accounts, providers, bookings, reports and audit log.
+
+Every added file is reviewed by the student before it is merged. Both PRs are open as work in progress, and the student will continue editing the branches before merge.
+
+Merging is left to the team leader, in dependency order (PR 15 depends on the hotel search and room booking PRs; PR 16 depends on the auth PR).
+
+Verification:
+
+Both PRs are open against develop with the expected files (14 and 6).
+
+Build and manual testing are pending until the student's edits are done and the dependent PRs are merged into develop.
+
+============================================================

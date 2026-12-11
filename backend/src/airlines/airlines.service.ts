@@ -143,9 +143,9 @@ if (
   }
 
   async findCancellationPolicy(airlineId: string) {
-    await this.findOne(airlineId);
+    const airline = await this.findOne(airlineId);
     return this.cancellationPolicyModel
-      .findOne({ airlineId })
+      .findOne({ airlineId: airline._id })
       .exec();
   }
 
