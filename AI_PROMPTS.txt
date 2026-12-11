@@ -3172,3 +3172,106 @@ Both PRs are open against develop with the expected files (14 and 6).
 Build and manual testing are pending until the student's edits are done and the dependent PRs are merged into develop.
 
 ============================================================
+
+=====================================================
+ENTRY M2-18 — BLOG READING
+==========================================
+
+Date: December 11, 2026
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Area: Blog Reading (BLG-02)
+
+Prompt Summary:
+
+"Inspect the existing frontend and backend blog functionality, then
+implement the blog reading experience using the established project
+architecture and API contracts. Add the blog listing page, individual
+post pages, author pages and reader engagement features. Include
+moderation and reporting actions where supported by the existing
+backend."
+
+AI Contribution:
+
+* Created the blog listing page to display available blog posts using
+  the existing frontend architecture.
+* Implemented individual blog post pages to display post content and
+  related information.
+* Added author pages to display information and posts associated with
+  an author.
+* Implemented reader engagement functionality through the Engagement
+  component.
+* Added the AdminModerate component to support blog moderation actions.
+* Added the ReportButton component to allow users to report blog posts.
+* Followed the existing frontend component structure and integrated
+  the implementation with the available project functionality.
+
+Implementation:
+
+Status: Implemented.
+
+Files:
+frontend/src/app/(main)/blog/page.tsx
+frontend/src/app/(main)/blog/[id]/page.tsx
+frontend/src/app/(main)/blog/[id]/Engagement.tsx
+frontend/src/app/(main)/authors/[id]/page.tsx
+frontend/src/components/AdminModerate.tsx
+frontend/src/components/ReportButton.tsx
+
+Verification:
+
+The changes were committed and pushed to the feature branch
+feature/BLG-02-blog-reading. Pull request #40 was created against
+develop. Further integration and functionality testing should be
+performed before merging.
+
+=====================================================
+ENTRY M2-19 — BLOG WRITING AND POST MANAGEMENT
+==========================================
+
+Date: December 11, 2026
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Area: Blog Writing (BLG-01)
+
+Prompt Summary:
+
+"Inspect the existing frontend and backend blog functionality, then
+implement the blog writing and post management experience. Add a
+writing page with a post editor, an editing page for existing posts,
+and a page where users can view and manage their own posts. Follow
+the existing project architecture and backend contracts."
+
+AI Contribution:
+
+* Created the blog writing page and integrated the PostEditor component
+  to provide the post creation interface.
+* Implemented the post editor using the existing frontend architecture.
+* Added an editing page for existing blog posts.
+* Created the MyPosts component to display and manage the user's own
+  posts.
+* Added the page for viewing the user's posts.
+* Organized the implementation using the existing Next.js App Router
+  structure and shared frontend conventions.
+
+Implementation:
+
+Status: Implemented.
+
+Files:
+frontend/src/app/(main)/blog/write/page.tsx
+frontend/src/app/(main)/blog/PostEditor.tsx
+frontend/src/app/(main)/blog/[id]/edit/page.tsx
+frontend/src/app/(main)/blog/mine/page.tsx
+frontend/src/app/(main)/blog/mine/MyPosts.tsx
+
+Verification:
+
+The changes were committed and pushed to the feature branch
+feature/BLG-01-blog-writing. The pull request was prepared against
+develop. Further integration and functionality testing should be
+performed before merging.
+
+=====================================================
