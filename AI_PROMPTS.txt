@@ -2493,4 +2493,40 @@ Implementation:
 The existing RoomPicker.tsx and ReviewBox.tsx components were reviewed for validation issues and potential edge cases. Recommended improvements require implementation and functional testing before they can be marked as resolved.
 
 
+=====================================================
+ENTRY M2-13 - MY TRIPS, BOOKING DETAILS AND REFUNDS
+=====================================================
 
+Date: December 11, 2026
+
+AI Tool: ChatGPT
+
+Related Area: Booking Management Frontend (FLT-25, FLT-26, HTL-20, HTL-21, PAY-03, GEN-11)
+
+Prompt Summary:
+
+"Help me review and document the My Trips and booking management frontend using Next.js and the existing backend API. Review the display of flight bookings and hotel reservations, upcoming, past and cancelled bookings, pagination, booking details, passenger information, room allocations, cancellation policies, refund status, e-ticket downloads and pending payments."
+
+AI Contribution:
+
+- Reviewed the server-side rendering approach for displaying user-specific bookings.
+- Reviewed the separation of flight bookings and hotel reservations.
+- Reviewed booking status tabs, status badges and pagination.
+- Reviewed dynamic routing for flight and hotel booking details.
+- Reviewed the display of passenger information, baggage, room allocations and booking prices.
+- Reviewed the cancellation confirmation mechanism and refund quote integration.
+- Reviewed refund amounts, percentages and status displays.
+- Reviewed e-ticket downloads and pending payment functionality.
+- Reviewed loading states, API error handling and booking data refresh after cancellation.
+
+Implementation:
+
+trips/page.tsx displays flight bookings and hotel reservations with status tabs, booking summaries and pagination.
+
+trips/[type]/[id]/page.tsx handles dynamic routing and booking type validation.
+
+TripDetail.tsx displays booking details, passenger information, room allocations, payment information, cancellation quotes, refund status and e-ticket downloads.
+
+All three files were submitted through the feature/FLT-25-my-flight-bookings pull request targeting develop.
+
+Functional testing and dependency verification remain necessary.
