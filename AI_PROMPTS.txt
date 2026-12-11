@@ -2493,6 +2493,563 @@ Implementation:
 The existing RoomPicker.tsx and ReviewBox.tsx components were reviewed for validation issues and potential edge cases. Recommended improvements require implementation and functional testing before they can be marked as resolved.
 
 
+
+ENTRY M2-09 — ACCOUNT MANAGEMENT AND NOTIFICATIONS
+==========================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Accounts and Notifications (ACC-08, ACC-09, ACC-12,
+GEN-01)
+
+Prompt Summary:
+
+"Inspect the existing frontend and the backend users and notifications
+modules, then build the profile and notifications pages. Users should
+be able to edit their name, phone number and preferred currency with
+the email kept read-only, change their password, and, for travellers,
+deactivate the account after typing DEACTIVATE. The notifications page
+should show read and unread items, let users mark one or all as read,
+page through older notifications, open the related booking or story,
+and keep the unread count in the header in sync. Check every backend
+endpoint and rule before writing the code for it."
+
+AI Contribution:
+
+Completed so far (inspection only, no code written):
+
+* Inspected the frontend architecture: the API client, auth and toast
+  providers, shared UI components and style tokens, the password-rule
+  component and temporary-password screen, the app shell and the
+  route protection in proxy.ts.
+* Inspected the backend contracts this feature depends on:
+  GET and PATCH /api/users/profile, PATCH /api/users/change-password,
+  DELETE /api/users/profile, GET /api/reference-data/currencies, and
+  the notifications list, unread-count, mark-one and mark-all
+  endpoints, together with their DTOs, schemas and services.
+
+Planned (not yet implemented):
+
+* Profile: a profile page with personal details (first name, last
+  name, phone number, preferred currency) and a read-only email.
+  Client-side validation will follow the backend rules (names up to
+  50 characters, phone of 7 to 15 digits with an optional leading +).
+  An empty phone number needs special handling, because the backend
+  rejects an empty string. The currency list will load every page of
+  the reference data, not only the first.
+* Password change: current, new and confirmation fields, reusing the
+  existing password-rule component from the sign-in screens. The
+  backend ends the session after a successful change, so the user
+  will be signed in again with the new password, as the existing
+  temporary-password screen does.
+* Account deactivation: shown only to travellers, behind a
+  confirmation dialog that requires typing DEACTIVATE. The backend
+  blocks deactivation while confirmed bookings are upcoming (409);
+  that message will be shown in the dialog. A successful deactivation
+  signs the user out.
+* Notifications: a paginated list (10 per page) with loading, error,
+  empty and list states, and unread items marked both visually and
+  for screen readers.
+* Read actions: mark one notification or all of them as read, with an
+  error message if a request fails. After each change the page will
+  fire the header's existing "notifications-changed" event so the
+  unread count updates immediately.
+* Navigation: notifications about a booking will link to /trips until
+  a booking-detail page exists. Story links will be added only if the
+  backend provides a post identifier; the inspected backend does not
+  currently provide one.
+
+Implementation:
+
+Status: Planned. No application code has been written for this entry.
+
+Planned files: frontend/src/app/(main)/profile/page.tsx,
+frontend/src/app/(main)/profile/ProfileForms.tsx,
+frontend/src/app/(main)/notifications/page.tsx and
+frontend/src/app/(main)/notifications/NotificationList.tsx.
+
+Verification has not been run yet. Planned checks: frontend lint and
+production build, and manual browser checks against the backend on the
+separate test database. Actual results will be recorded here.
+
+=====================================================
+ENTRY M2-10 — DISCOVER AND FLIGHT SEARCH
+==========================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Discover and Flight Search (FLT-11, FLT-12, FLT-15,
+GEN-06)
+
+Prompt Summary:
+
+"Build the Discover homepage and the flight search. The homepage needs
+a hero section, a flight and hotel search widget, destination cards
+from our reference data, and the traveller's next confirmed booking.
+Flight search should support one-way and round trips, airport
+selection with a swap button, adults, children and infants with a
+limit of 9 travellers, and an optional cabin. Results must be rendered
+on the server on every request and show local times, duration, price
+per seat, baggage and seats left. Round trips are chosen in two steps,
+and users can filter by price and airline, sort and page through
+results. Check every backend contract before writing the code for it."
+
+AI Contribution:
+
+Completed so far (inspection only, no code written):
+
+* Inspected the frontend helpers and rules this feature depends on:
+  server-side fetch helpers, the reference-data helper, formatting
+  helpers, shared types, the rendering strategy in the frontend README
+  and the booking-flow routes reserved in proxy.ts.
+* Inspected the backend search contract: GET /api/flights/search takes
+  the airports, departure date, trip type, return date, cabin,
+  passenger counts, price range, sort field, sort order and page. A
+  one-way search returns a list of up to 10 flights. A round trip
+  returns separate outbound and inbound lists.
+* Inspected the related backend contracts: hotel search parameters,
+  the flight and hotel booking lists, the flight booking creation
+  request, and the paginated reference-data endpoints.
+
+Planned (not yet implemented):
+
+* Search query management: a shared helper that reads the search from
+  the URL, applies safe defaults and limits, and builds both the page
+  URL and the backend request, so every search can be bookmarked and
+  shared.
+* Passenger rules: at least one adult and no more infants than adults,
+  as the backend requires. The limit of 9 travellers is not enforced
+  by the backend, so the frontend will enforce it. Infants travel on a
+  lap, so seat availability counts adults and children only.
+* Search widget: Flights and Hotels tabs, airport selects with a swap
+  button, dates, a traveller and cabin picker, and validation before
+  searching (different airports, no past dates, a valid return date).
+  The hotel tab will use the backend's hotel search parameters (city,
+  check-in, check-out, guests, number of rooms).
+* Discover homepage: hero section, the search widget, destination
+  cards built from reference cities with their country and an
+  attraction, and links to flight and hotel searches. Reference data
+  is returned 10 records per page, so every page needs to be loaded.
+  The next confirmed booking will be chosen from the traveller's
+  flight and hotel bookings, filtered to "confirmed", because the
+  "upcoming" group also includes bookings still waiting for payment.
+* Flight results: server-rendered on every request, with airline and
+  flight number, times local to each airport, a next-day indicator,
+  duration, price per seat, included baggage and a low-seats warning.
+* Two-step round trip: pick the outbound flight, then the return, with
+  an option to change the outbound choice. A booking needs each
+  selected flight and its cabin. The proposed destination after
+  selection is a flight details route (/flights/[id]). That route does
+  not exist yet, and both the route and its parameters remain
+  proposals until they are implemented and confirmed.
+* Filters and sorting: minimum and maximum price (the minimum cannot
+  exceed the maximum), airline filter, sorting by price, departure
+  time or duration, pagination, and an empty state with a reset
+  option.
+
+Implementation:
+
+Status: Planned. No application code has been written for this entry.
+
+Planned files: frontend/src/app/(main)/page.tsx,
+frontend/src/app/(main)/flights/page.tsx,
+frontend/src/app/(main)/flights/FlightFilters.tsx,
+frontend/src/components/search/TripSearch.tsx and
+frontend/src/lib/flightQuery.ts.
+
+Verification has not been run yet. Planned checks: frontend lint and
+production build, and manual browser checks against the backend on the
+separate test database. Actual results will be recorded here.
+
+=====================================================
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Profile Management (ACC-09)
+
+Prompt Summary:
+
+"Create the profile page using the existing frontend architecture. Integrate the profile forms component and follow the existing Next.js page structure and metadata conventions."
+
+AI Contribution:
+
+Page Structure: Created the profile page using the existing Next.js App Router structure.
+
+Component Integration: Integrated the ProfileForms component to provide the profile settings interface.
+
+Page Metadata: Added page metadata with the title "Profile".
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/profile/page.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Profile Management and Account Security (ACC-08, ACC-09)
+
+Prompt Summary:
+
+"Implement the profile forms component using the existing frontend components, providers and API helpers. Users should be able to update their personal information and preferred currency while keeping their email read-only. Include password change functionality using the existing password rules and traveller account deactivation with typed confirmation."
+
+AI Contribution:
+
+Profile Data Management: Implemented profile retrieval through GET /api/users/profile and profile updates through PATCH /api/users/profile. Added editable first name, last name and phone number fields while keeping the email address read-only.
+
+Currency Preferences: Integrated the reference-data currencies endpoint to retrieve available currency options and added preferred currency selection with the profile settings.
+
+Form Validation: Added required-field validation for first and last names, phone-number format validation, and trimming of profile values before submission.
+
+Password Management: Implemented current password, new password and confirmation fields. Reused the existing password-rule component and added validation to ensure the new password meets the required rules and matches its confirmation.
+
+Account Deactivation: Added traveller-only account deactivation with a confirmation modal requiring the user to type DEACTIVATE. Connected the action to DELETE /api/users/profile.
+
+Authentication and Feedback: Integrated the existing authentication and toast providers. Added profile reload after successful updates, password form reset after successful changes, and logout followed by navigation after successful account deactivation.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/profile/ProfileForms.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Notifications Management (ACC-12)
+
+Prompt Summary:
+
+"Create the notifications page using the existing frontend architecture. Integrate the notification list component and follow the existing Next.js page structure and metadata conventions."
+
+AI Contribution:
+
+Page Structure: Created the notifications page using the existing Next.js App Router structure.
+
+Component Integration: Integrated the NotificationList component to handle notification retrieval and display.
+
+Page Metadata: Added page metadata with the title "Notifications".
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/notifications/page.tsx
+
+Date: December 5, 2026
+
+AI Tool: Claude
+
+Related Area: Notifications and General Navigation (ACC-12, GEN-01)
+
+Prompt Summary:
+
+"Implement the notification list using the existing API client and shared UI components. Display read and unread notifications, support pagination, allow users to mark individual notifications or all notifications as read, and provide navigation to related bookings or stories using available notification metadata. Synchronize the unread notification count in the application header."
+
+AI Contribution:
+
+Notification Retrieval: Integrated GET /api/notifications to retrieve notifications using the current page number. Added state management for the notification data, total records and page size.
+
+Pagination: Integrated the existing Pagination component, calculating the total number of pages from the notification count and page size. Added page changes that trigger notification retrieval.
+
+Read and Unread Display: Implemented different visual styling for read and unread notifications. Added an unread indicator and screen-reader text identifying unread items.
+
+Read Management: Implemented individual notification read actions through PATCH /api/notifications/:id/read and mark-all-as-read through PATCH /api/notifications/read-all.
+
+Notification Navigation: Added navigation to related blog posts using post identifiers and to flight or hotel trips using booking identifiers and booking-type metadata.
+
+Header Synchronization: Dispatched the notifications-changed browser event after read actions to notify the application header that the unread notification count should be refreshed.
+
+Interface States: Integrated loading skeletons, an empty-state message and an error state with a retry action. Used the existing date formatting helper to display notification timestamps.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/notifications/NotificationList.tsx
+
+=====================================================
+=====================================================
+ENTRY M2-15 — DISCOVER HOMEPAGE
+==========================================
+
+Date: December 8, 2026
+
+Developer: Karim
+
+AI Tool: Claude
+
+Related Area: Discover Homepage and Destination Discovery (FLT-11, GEN-06)
+
+Prompt Summary:
+
+"Inspect the existing Next.js frontend, backend API helpers, reference-data module, and available booking endpoints. Build the Discover homepage as the main entry point of the Travel Planning Platform. Integrate flight and hotel search, display available destinations and attractions, personalize the welcome section using the signed-in traveller's information, and show the traveller's next confirmed flight booking when available. Preserve the existing project architecture and reuse the established components and API helpers."
+
+AI Contribution:
+
+* Inspected and reused the existing frontend architecture, including the shared UI components, styling utilities, reference-data helper, server-side API helper, session-role helper, and formatting functions.
+* Implemented the Discover homepage as an asynchronous Next.js server component, allowing the page to retrieve the information needed for its different sections.
+* Configured the page with dynamic rendering because the displayed welcome message and upcoming booking depend on the current signed-in traveller.
+* Integrated the reusable TripSearch component and supplied it with the airport and city reference data required to initialize flight and hotel searches.
+* Retrieved the current user's information through the existing authentication endpoint and used the traveller's first name to personalize the homepage heading when the session is available.
+* Retrieved the traveller's flight bookings through the existing flight-bookings endpoint and selected the next booking whose status is confirmed.
+* Added a featured destination hero section highlighting the Amalfi Coast in Italy, including its background image, descriptive text, destination label, and visual overlay.
+* Implemented destination cards using the available city reference data. Each card displays the city name, country, and an available attraction associated with that city.
+* Added destination-specific navigation links for hotel stays and flight searches. Flight links are displayed when an airport is associated with the destination city.
+* Implemented the "Your next adventure" section to display the confirmed booking reference, flight numbers, departure date, total price, and booking details link when a confirmed upcoming booking exists.
+* Added an alternative inspiration section when no confirmed upcoming flight booking is available, allowing visitors to explore a suggested flight destination.
+* Added the itinerary-planning section with navigation that depends on the user's role, directing travellers to their itineraries and other visitors to public itinerary exploration.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/page.tsx
+
+=====================================================
+ENTRY M2-16 — TRIP SEARCH WIDGET
+==========================================
+
+Date: December 8, 2026
+
+Developer: Karim
+
+AI Tool: Claude
+
+Related Area: Reusable Flight and Hotel Search Interface (FLT-11, FLT-12)
+
+Prompt Summary:
+
+"Inspect the existing frontend search components, airport and city reference-data types, routing structure, and date utilities. Implement a reusable TripSearch widget that supports both flight and hotel searches. For flights, provide one-way and round-trip options, departure and arrival airports, travel dates, passenger selection, and optional cabin selection. For hotels, provide destination city, check-in and check-out dates, guest count, and room count. Validate the entered information and navigate to the appropriate search results page while preserving the selected parameters."
+
+AI Contribution:
+
+* Created the reusable TripSearch component as a client-side React component so users can interact with the search fields and update their selections without leaving the current page.
+* Implemented separate Flights and Hotels tabs, allowing users to switch between the two search types within the same widget.
+* Added support for initializing the widget with an initial tab and optional flight or hotel search values, allowing it to be reused on different pages.
+* Defined shared FlightQuery and HotelQuery types to represent the information required by the two search workflows.
+* Implemented flight search state management for departure airport, arrival airport, departure date, return date, trip type, adult count, child count, infant count, and cabin class.
+* Added airport selection using the existing Airport reference-data type and airport list supplied by the parent page.
+* Added an airport-swap control so users can exchange their departure and arrival airports.
+* Implemented the one-way and round-trip selection controls. The return-date field becomes disabled when the user selects a one-way journey.
+* Created the TravelerPicker component to manage passenger quantities and optional cabin selection.
+* Added passenger categories with their corresponding age descriptions: adults aged 12 and above, children aged 2–11, and infants under 2 years old.
+* Enforced passenger-selection restrictions in the interface, including a maximum of nine total travellers, at least one adult, and preventing the number of infants from exceeding the number of adults.
+* Added optional cabin selection for Economy, Premium Economy, Business, and First class, while retaining the option to search across any cabin.
+* Implemented hotel search state management for destination city, check-in date, check-out date, number of guests, and number of rooms.
+* Added city selection using the existing City reference-data type and supplied city list.
+* Added hotel guest selection for one to eight guests and room selection for one to four rooms.
+* Used the existing date utilities to initialize default travel dates relative to the current date.
+* Implemented validation to prevent selecting the same departure and arrival airport, choosing a return date before departure, selecting a check-in date in the past, or choosing a check-out date that is not after check-in.
+* Added user-facing validation messages so incorrect search information can be corrected before navigation.
+* Implemented the flightHref and hotelHref helper functions to convert the selected search information into URL query parameters.
+* Preserved the selected passenger counts, cabin class, trip type, airports, dates, hotel destination, guest count, and room count when navigating to the corresponding results page.
+* Integrated the existing shared UI components, including SearchField, Chips, Icon, and the established button and input styles.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/components/search/TripSearch.tsx
+
+=====================================================
+ENTRY M2-17 — FLIGHT SEARCH RESULTS PAGE
+==========================================
+
+Date: December 8, 2026
+
+Developer: Karim
+
+AI Tool: Claude
+
+Related Area: Flight Search Results and Round-Trip Selection (FLT-11, FLT-12, FLT-15)
+
+Prompt Summary:
+
+"Inspect the existing flight API response types, server-side API utilities, reference-data helpers, flight formatting utilities, and booking navigation structure. Implement the flight search results page using the existing backend search endpoint. Support one-way and round-trip searches, display available flight information and cabin prices, show baggage and seat availability information, and allow travellers to select outbound and return flights. Integrate the reusable search widget, filtering, sorting, and appropriate loading or empty-result handling."
+
+AI Contribution:
+
+* Created the flight search results page using the existing Next.js App Router structure and configured it for dynamic server rendering so flight availability and prices are requested on each page request.
+* Added the Flights page metadata and reused the existing shared UI components, styling utilities, flight types, reference-data helper, server-side API helper, and formatting functions.
+* Implemented search-parameter handling to read the requested departure airport, arrival airport, departure date, return date, trip type, passenger counts, cabin class, price filters, airline filters, and sorting option.
+* Integrated the shared readQuery, paxText, and paxParams helpers to normalize search information and prepare passenger details and query parameters.
+* Retrieved airport and city reference data to populate the reusable TripSearch widget on the results page.
+* Integrated the existing server-side flight search API helper to retrieve matching flight results using the selected airports, dates, trip type, passenger information, cabin selection, price range, and sorting parameters.
+* Added handling for the different response structures returned by one-way and round-trip searches, normalizing one-way results into the outbound-results structure used by the page.
+* Implemented the cheapest-price calculation for the selected cabin by comparing available cabin prices and using the comparable flight price when appropriate.
+* Created the FlightRow component to display individual flight results in a structured card.
+* Displayed the airline name, flight number, selected cabin information, departure and arrival airport codes, local departure and arrival times, travel dates, and flight duration.
+* Added next-day arrival detection so travellers can identify flights arriving on a different calendar day from their departure.
+* Displayed available baggage allowance information and seat-availability warnings based on the selected cabin.
+* Added the flight price display using the platform's existing currency-formatting utility.
+* Implemented the two-stage round-trip selection process. During the first stage, the traveller selects an outbound flight. The selected outbound flight is then preserved in the URL while the page requests and displays return-flight options.
+* Added an outbound-flight summary during the second stage, including the selected airline, flight number, and departure time.
+* Provided a link that allows travellers to change their selected outbound flight before choosing a return flight.
+* Integrated the FlightFilters component to allow users to narrow the results and the SortSelect component to change the ordering of flights.
+* Added result-count information and a summary of the selected route, passenger configuration, cabin, and trip type.
+* Implemented an empty-results state for searches that do not return matching flights, with guidance to try different dates, price ranges, or cabin selections.
+* Added validation feedback when the departure and arrival airports are identical and an error display when the backend search request fails.
+* Preserved the selected search information when users move between outbound selection, return selection, filtering, and flight selection.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/flights/page.tsx
+
+=====================================================
+ENTRY M2-18 — FLIGHT FILTERS AND SORTING
+==========================================
+
+Date: December 8, 2026
+
+Developer: Karim
+
+AI Tool: Claude
+
+Related Area: Flight Search Filtering and Sorting (FLT-11, FLT-15)
+
+Prompt Summary:
+
+"Inspect the existing flight search results page and URL query-parameter structure. Implement a reusable FlightFilters component that allows travellers to narrow flight results by minimum price, maximum price, and airline. Add sorting controls for price, departure time, and flight duration. Keep filter and sorting selections synchronized with the search URL, preserve other search parameters, validate price ranges, and provide a clear-all option."
+
+AI Contribution:
+
+* Implemented the FlightFilters component as a client-side component using the existing Next.js navigation hooks and shared styling utilities.
+* Integrated useRouter and useSearchParams to read the current search parameters and update the flight results URL when a filter is applied.
+* Added minimum-price and maximum-price inputs to allow travellers to specify a preferred price range per seat.
+* Integrated the platform currency constant so the price-filter section displays the correct platform currency.
+* Implemented local state management for the minimum and maximum price fields, initializing their values from the current URL parameters.
+* Added validation to detect when the minimum price exceeds the maximum price.
+* Displayed an inline validation message and disabled the Apply price button while the entered price range is invalid.
+* Implemented the Apply price action to update the minimum and maximum price query parameters and navigate to the updated flight search URL.
+* Added dynamic airline filter options based on the airline information supplied by the flight search results page.
+* Implemented airline selection using checkboxes, allowing travellers to select one or more airlines.
+* Preserved existing airline selections when users select or deselect additional airlines.
+* Updated the airlines query parameter using comma-separated airline codes and removed the parameter when no airlines remain selected.
+* Implemented the Clear all action to reset the local price inputs and remove the minimum-price, maximum-price, and airline filter parameters.
+* Created the SortSelect component to provide sorting options independently from the main filter panel.
+* Added sorting options for lowest price, earliest departure, and shortest duration.
+* Initialized the sorting control from the current URL value and updated the sort query parameter when the traveller selects a different sorting method.
+* Preserved the other existing search parameters when applying filters or changing the sorting order by updating the current URLSearchParams object rather than rebuilding the entire search URL.
+* Added accessible labels for the filter panel, price inputs, airline checkboxes, and sorting control.
+* Integrated the components into the flight results page so the selected filters and sorting option are applied to the displayed search results.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/app/(main)/flights/FlightFilters.tsx
+
+=====================================================
+ENTRY M2-19 — FLIGHT SEARCH QUERY MANAGEMENT
+==========================================
+
+Date: December 8, 2026
+
+Developer: Karim
+
+AI Tool: Claude
+
+Related Area: Flight Search Parameters, Passenger Information and URL Handling (FLT-11, FLT-12)
+
+Prompt Summary:
+
+"Inspect the existing FlightQuery type, TripSearch component, date utilities, and flight search results page. Create a shared flight-query utility module that consistently reads URL search parameters, applies default values, validates and normalizes travel dates, prepares passenger information, and generates reusable passenger display text and URL parameters. Ensure the helpers are compatible with the existing flight search workflow."
+
+AI Contribution:
+
+* Created a centralized flight-query utility module to avoid repeating search-parameter parsing and passenger-handling logic across the flight search pages.
+* Imported and reused the FlightQuery type from the TripSearch component to keep the search utility consistent with the reusable search widget.
+* Defined the SP type to represent URL search parameters as a record of string values that may be undefined.
+* Implemented the internal integer-parsing helper to accept valid non-negative integer strings and use a supplied default when a parameter is missing or invalid.
+* Implemented the readQuery function to convert URL search parameters into a normalized FlightQuery object.
+* Added default departure and arrival airport codes when the corresponding query parameters are not provided.
+* Normalized departure and arrival airport codes to uppercase.
+* Used the existing date utilities to validate departure dates and provide a default departure date when the supplied date is missing or earlier than the current date.
+* Implemented trip-type detection to distinguish one-way and round-trip searches using the trip parameter and return-date information.
+* Added return-date validation to ensure that the return date is not earlier than the departure date, providing a default return date when the supplied value is invalid.
+* Normalized passenger counts by ensuring that the adult count is at least one and that missing or invalid numeric values receive safe defaults.
+* Preserved the optional cabin selection when reading the search parameters.
+* Implemented the paxText helper to generate readable passenger summaries, including the correct singular and plural labels for adults, children, and infants.
+* Implemented the paxParams helper to convert passenger counts and optional cabin selection into URLSearchParams for reuse when navigating between flight-selection steps.
+* Implemented the paxFrom helper to extract passenger information from URL search parameters and normalize the values before they are used by the flight search workflow.
+* Added protection to ensure that the infant count does not exceed the adult count when passenger information is reconstructed from URL parameters.
+* Integrated the shared helpers into the flight results page so search parsing, passenger summaries, and passenger query parameters use one consistent implementation.
+* Reused the existing date utility functions rather than introducing a separate date-handling implementation.
+
+Implementation:
+
+Status: Implemented.
+
+File: frontend/src/lib/flightQuery.ts
+
+=====================================================
+
+=====================================================
+MILESTONE 2 — MEMBER 4 FRONTEND AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-17, FLT-19, FLT-21
+
+Prompt Summary:
+
+"I asked for help completing my assigned flight details, cabin choice, and passenger details frontend work using the project's existing repository and the provided implementation files. I also asked for the first assigned PR to be prepared for review against develop."
+
+AI Contribution:
+
+* Reviewed the milestone task distribution and PR instructions to identify the first assigned PR.
+* Applied the five supplied implementation files to the feature branch: the airline cancellation-policy endpoint, flight details page, cabin picker, passenger form, and booking page.
+* Prepared the pull request using the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the supplied implementation to `feature/FLT-19-flight-passengers` and prepare pull request #32 for review. I have not merged the pull request. I will review and test the implementation before it is merged.
+
+=====================================================
+MILESTONE 2 — MEMBER 4 CHECKOUT AND PAYMENT AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-22, FLT-23, PAY-01, PAY-02, PAY-04
+
+Prompt Summary:
+
+"I asked for help completing my assigned checkout and payment frontend work using the project's existing repository and the provided implementation files, and preparing PR06 against develop. I also asked for an AI usage entry in the same first-person style as the previous PR."
+
+AI Contribution:
+
+* Reviewed the PR06 instructions and identified the three checkout files.
+* Applied the shared checkout component, checkout route page, and segment-times helper to `feature/FLT-22-flight-payment`.
+* Prepared pull request #33 with the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the provided checkout and payment implementation and prepare pull request #33 for review. It depends on the flight details and passenger PR. I have not merged it. I will review and test the implementation before it is merged.
+
 =====================================================
 ENTRY M2-13 - MY TRIPS, BOOKING DETAILS AND REFUNDS
 =====================================================
@@ -2528,5 +3085,4 @@ trips/[type]/[id]/page.tsx handles dynamic routing and booking type validation.
 TripDetail.tsx displays booking details, passenger information, room allocations, payment information, cancellation quotes, refund status and e-ticket downloads.
 
 All three files were submitted through the feature/FLT-25-my-flight-bookings pull request targeting develop.
-
 Functional testing and dependency verification remain necessary.
