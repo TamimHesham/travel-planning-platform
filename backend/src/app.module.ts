@@ -44,7 +44,6 @@ import { MailModule } from './mail/mail.module';
 
     AuthModule,
     UsersModule,
-    AdminModule,
     AirlinesModule,
     FlightsModule,
     FlightBookingsModule,
@@ -57,6 +56,8 @@ import { MailModule } from './mail/mail.module';
     NotificationsModule,
     AuditLogsModule,
     ReferenceDataModule,
+    // Registered after Flights/Hotels so /flights/reports/* isn't captured by /flights/:id/bookings
+    AdminModule,
     CommonModule,
     MailModule,
   ],
