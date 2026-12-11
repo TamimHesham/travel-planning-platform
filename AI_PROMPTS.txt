@@ -3022,3 +3022,30 @@ AI Contribution:
 How the output was used:
 
 I used ChatGPT to apply the supplied implementation to `feature/FLT-19-flight-passengers` and prepare pull request #32 for review. I have not merged the pull request. I will review and test the implementation before it is merged.
+
+=====================================================
+MILESTONE 2 — MEMBER 4 CHECKOUT AND PAYMENT AI USAGE
+=====================================================
+
+Date: December 10, 2026
+
+Student: Youssef Bahaa
+
+AI Tool: ChatGPT (OpenAI)
+
+Related Requirements: FLT-22, FLT-23, PAY-01, PAY-02, PAY-04
+
+Prompt Summary:
+
+"I asked for help completing my assigned checkout and payment frontend work using the project's existing repository and the provided implementation files, and preparing PR06 against develop. I also asked for an AI usage entry in the same first-person style as the previous PR."
+
+AI Contribution:
+
+* Reviewed the PR06 instructions and identified the three checkout files.
+* Applied the shared checkout component, checkout route page, and segment-times helper to `feature/FLT-22-flight-payment`.
+* Prepared pull request #33 with the specified title, description, and develop base.
+* Added this entry to document how I used AI assistance.
+
+How the output was used:
+
+I used ChatGPT to apply the provided checkout and payment implementation and prepare pull request #33 for review. It depends on the flight details and passenger PR. I have not merged it. I will review and test the implementation before it is merged.
