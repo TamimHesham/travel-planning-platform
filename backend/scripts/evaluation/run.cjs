@@ -610,6 +610,11 @@ for (const type of [
     isRead: false,
   });
 async function validate() {
+  for (const model of [models.FlightSeatClaim, models.HotelRoomNightClaim]) {
+    const expiry = model.schema.indexes().filter(([key]) => key.holdExpiresAt === 1);
+    assert(expiry.length === 1 && expiry[0][1].expireAfterSeconds === 0,
+      model.modelName + ' requires a single TTL index. Update both booking schemas.');
+  }
   for (const [key, row] of Object.entries(rows)) {
     try {
       await row.validate();
@@ -911,7 +916,27 @@ async function main() {
     return;
   }
   assert.equal(env.PLATFORM_CURRENCY, 'EGP');
-  for (const model of types) await model.createIndexes();
+  // A previous seed may have created a plain index before failing with code 85.
+  if (mode === 'seed' && db.name === 'sp1_evaluation' && !state) {
+    for (const model of [models.FlightSeatClaim, models.HotelRoomNightClaim]) {
+      const name = model.collection.name;
+      if (!(await db.db.listCollections({ name }).hasNext())) continue;
+      const collection = db.db.collection(name);
+      const indexes = await collection.listIndexes().toArray();
+      const plain = indexes.find(i => i.name === 'holdExpiresAt_1' &&
+        i.key.holdExpiresAt === 1 && Object.keys(i.key).length === 1 &&
+        Object.keys(i).every(k => ['v', 'key', 'name', 'ns'].includes(k)));
+      if (plain) {
+        assert(!(await collection.findOne({})), 'Claim collection must be empty');
+        await collection.dropIndex(plain.name);
+        console.log('Replacing plain expiry index on', name);
+      }
+    }
+  }
+  for (const model of types) {
+    try { await model.createIndexes(); }
+    catch (error) { console.error('Index creation failed on', model.modelName); throw error; }
+  }
   const run = crypto
     .createHash('sha256')
     .update(
