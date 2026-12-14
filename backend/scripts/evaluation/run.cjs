@@ -662,13 +662,28 @@ async function settle(run) {
     'Backend Stripe test secret required',
   );
   const stripe = new (require('stripe'))(env.STRIPE_SECRET_KEY);
+  // Resume interrupted runs even after Stripe's key retention window.
+  const existing = new Map();
+  for await (const intent of stripe.paymentIntents.list({ limit: 100 })) {
+    if (intent.metadata?.run !== run) continue;
+    const label = intent.metadata.seed;
+    assert(!existing.has(label), 'Multiple Stripe intents for ' + label);
+    existing.set(label, intent);
+  }
   for (const { k, b, bookingType, cancel, expired } of payments) {
     const paymentId = id('pay' + k),
       bookingId = b._id,
       userId = b.userId,
       amount = b.totalPrice;
     const key = 'sp1-' + run + '-' + k;
-    let pi = await stripe.paymentIntents.create(
+    const prior = existing.get(k);
+    if (prior) {
+      assert(prior.metadata.bookingId === String(bookingId) &&
+        prior.metadata.paymentId === String(paymentId) &&
+        prior.metadata.bookingType === bookingType, 'Stripe metadata mismatch for ' + k);
+      console.log('Resuming', k, prior.status);
+    }
+    let pi = prior ?? await stripe.paymentIntents.create(
       {
         amount: amount * 100,
         currency: 'egp',
@@ -685,15 +700,18 @@ async function settle(run) {
           run,
         },
       },
-      { idempotencyKey: key },
+      // Version the changed create payload, keeping the key stable across retries.
+      { idempotencyKey: key + '-dashboard-v2' },
     );
     assert(!pi.livemode && pi.amount === amount * 100 && pi.currency === 'egp');
-    if (expired)
+    if (expired && pi.status !== 'canceled') {
+      assert.equal(pi.status, 'requires_payment_method');
       pi = await stripe.paymentIntents.cancel(
         pi.id,
         {},
         { idempotencyKey: key + '-cancel' },
       );
+    }
     assert.equal(pi.status, expired ? 'canceled' : 'succeeded');
     if (!expired) assert.equal(pi.amount_received, amount * 100);
     add('Payment', 'pay' + k, {
@@ -707,7 +725,11 @@ async function settle(run) {
     });
     if (!expired) b.paymentId = String(paymentId);
     if (cancel) {
-      const refund = await stripe.refunds.create(
+      const refunds = prior
+        ? (await stripe.refunds.list({ payment_intent: pi.id, limit: 2 })).data
+        : [];
+      assert(refunds.length <= 1, 'Multiple refunds for ' + k);
+      const refund = refunds[0] ?? await stripe.refunds.create(
         { payment_intent: pi.id },
         { idempotencyKey: key + '-refund' },
       );
