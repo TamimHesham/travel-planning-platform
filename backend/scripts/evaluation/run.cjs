@@ -672,8 +672,11 @@ async function settle(run) {
       {
         amount: amount * 100,
         currency: 'egp',
-        payment_method_types: ['card'],
-        ...(!expired && { payment_method: 'pm_card_visa', confirm: true }),
+        ...(!expired && {
+          payment_method: 'pm_card_visa',
+          confirm: true,
+          return_url: 'http://localhost:3001/trips',
+        }),
         metadata: {
           paymentId: String(paymentId),
           bookingId: String(bookingId),
@@ -984,6 +987,7 @@ async function main() {
 }
 main()
   .catch((e) => {
+    if (e.requestId) console.error('Stripe request', e.requestId, e.param || '');
     console.error(
       e.name,
       e.type || '',
