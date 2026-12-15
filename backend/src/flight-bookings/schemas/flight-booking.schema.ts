@@ -86,7 +86,7 @@ export class FlightSeatClaim {
   @Prop({ required: true, trim: true }) cabinClass: string;
   @Prop({ required: true, min: 0 }) slot: number;
   @Prop({ type: Types.ObjectId, required: true, index: true, ref: FlightBooking.name }) bookingId: Types.ObjectId;
-  @Prop({ type: Date, default: null, index: true }) holdExpiresAt: Date | null;
+  @Prop({ type: Date, default: null }) holdExpiresAt: Date | null;
   @Prop({ required: true, enum: ['held', 'booked'], default: 'held' }) state: 'held' | 'booked';
 }
 

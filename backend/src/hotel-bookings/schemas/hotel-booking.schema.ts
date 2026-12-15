@@ -73,7 +73,7 @@ export class HotelRoomNightClaim {
   @Prop({ type: Types.ObjectId, required: true, index: true, ref: 'Room' }) roomId: Types.ObjectId;
   @Prop({ required: true, type: Date }) night: Date;
   @Prop({ type: Types.ObjectId, required: true, index: true, ref: HotelBooking.name }) bookingId: Types.ObjectId;
-  @Prop({ type: Date, default: null, index: true }) holdExpiresAt: Date | null;
+  @Prop({ type: Date, default: null }) holdExpiresAt: Date | null;
   @Prop({ required: true, enum: ['held', 'booked'], default: 'held' }) state: 'held' | 'booked';
 }
 
